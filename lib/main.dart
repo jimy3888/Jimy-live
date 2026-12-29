@@ -4,25 +4,21 @@ void main() => runApp(const JimyLiveApp());
 
 class JimyLiveApp extends StatelessWidget {
   const JimyLiveApp({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'JIMY LIVE',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF8E44AD)),
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF8F6FA),
-      ),
-      home: const MainScreen(),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'JIMY LIVE',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF873E9B)),
+      useMaterial3: true,
+      scaffoldBackgroundColor: const Color(0xFFF8F6FA),
+    ),
+    home: const MainScreen(),
+  );
 }
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
-
   @override
   State<MainScreen> createState() => _MainScreenState();
 }
@@ -30,27 +26,39 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int tab = 0;
   int coins = 500;
+  int totalGiftCoins = 0;
+  String displayName = 'JIMY LIVE Member';
+  int roomCapacity = 20;
+
+  void spendGift(int amount) {
+    if (coins < amount) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Not enough demo coins.')));
+      return;
+    }
+    setState(() { coins -= amount; totalGiftCoins += amount; });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gift sent! $amount demo coins used.')));
+  }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(coins: coins, onOpenRooms: () => setState(() => tab = 1)),
-      const RoomsPage(),
-      WalletPage(coins: coins),
-      const ProfilePage(),
+      HomePage(coins: coins, onRooms: () => setState(() => tab = 1), onPrivateCall: () => _privateCall(context)),
+      RoomsPage(onJoin: (capacity) {
+        setState(() => roomCapacity = capacity);
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoomPage(capacity: capacity, onGift: spendGift)));
+      }),
+      WalletPage(coins: coins, onGift: spendGift),
+      ProfilePage(name: displayName, gifts: totalGiftCoins, onEdit: _editProfile, onAdmin: () {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
+      }),
     ];
     return Scaffold(
       appBar: AppBar(
         title: const Text('JIMY LIVE', style: TextStyle(fontWeight: FontWeight.w800)),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 14),
-            child: Chip(
-              avatar: const Icon(Icons.monetization_on, color: Colors.amber),
-              label: Text('$coins'),
-            ),
-          ),
-        ],
+        actions: [Padding(
+          padding: const EdgeInsets.only(right: 14),
+          child: Chip(avatar: const Icon(Icons.monetization_on, color: Colors.amber), label: Text('$coins')),
+        )],
       ),
       body: pages[tab],
       bottomNavigationBar: NavigationBar(
@@ -65,134 +73,204 @@ class _MainScreenState extends State<MainScreen> {
       ),
     );
   }
+
+  void _privateCall(BuildContext context) {
+    showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Private voice call'),
+      content: const Text('Private call screen preview. Real-time audio needs voice-service setup and user accounts.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+    ));
+  }
+
+  Future<void> _editProfile() async {
+    final controller = TextEditingController(text: displayName);
+    final result = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Edit profile'),
+      content: TextField(controller: controller, maxLength: 30, decoration: const InputDecoration(labelText: 'Display name')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Save')),
+      ],
+    ));
+    if (result != null && result.isNotEmpty) setState(() => displayName = result);
+  }
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.coins, required this.onOpenRooms});
+  const HomePage({super.key, required this.coins, required this.onRooms, required this.onPrivateCall});
   final int coins;
-  final VoidCallback onOpenRooms;
-
+  final VoidCallback onRooms;
+  final VoidCallback onPrivateCall;
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(18),
-    children: [
-      Container(
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0xFF6C3483), Color(0xFFAF7AC5)]),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Welcome to JIMY LIVE', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
-          SizedBox(height: 8),
-          Text('Talk, meet friends and enjoy live rooms.', style: TextStyle(color: Colors.white)),
-        ]),
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xFF6C3483), Color(0xFFAF7AC5)]),
+        borderRadius: BorderRadius.circular(22),
       ),
-      const SizedBox(height: 20),
-      const Text('Explore voice rooms', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 10),
-      Card(
-        child: ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.mic)),
-          title: const Text('Join a voice room'),
-          subtitle: const Text('Choose a room and meet people'),
-          trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-          onTap: onOpenRooms,
-        ),
-      ),
-      const SizedBox(height: 12),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.card_giftcard, color: Colors.purple),
-          title: const Text('Your demo wallet'),
-          subtitle: Text('$coins demo coins'),
-        ),
-      ),
-      const Padding(
-        padding: EdgeInsets.only(top: 18),
-        child: Text('Demo preview: voice calling, gifts, payments and withdrawals are not connected yet.',
-          style: TextStyle(color: Colors.black54)),
-      ),
-    ],
-  );
+      child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Welcome to JIMY LIVE', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
+        SizedBox(height: 8),
+        Text('Talk, meet friends and enjoy live rooms.', style: TextStyle(color: Colors.white)),
+      ]),
+    ),
+    const SizedBox(height: 18),
+    const Text('Quick actions', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+    Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.mic)), title: const Text('Explore voice rooms'), subtitle: const Text('Choose 10, 12, 17 or 20 seats'), trailing: const Icon(Icons.chevron_right), onTap: onRooms)),
+    Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.call)), title: const Text('Private voice call'), subtitle: const Text('Open private call preview'), trailing: const Icon(Icons.chevron_right), onTap: onPrivateCall)),
+    Card(child: ListTile(leading: const Icon(Icons.monetization_on, color: Colors.amber), title: const Text('Demo wallet'), subtitle: Text('$coins demo coins'))),
+    const Padding(padding: EdgeInsets.only(top: 16), child: Text('Preview build: voice, payments and withdrawals are not connected to live services yet.', style: TextStyle(color: Colors.black54))),
+  ]);
 }
 
 class RoomsPage extends StatelessWidget {
-  const RoomsPage({super.key});
-  static const List<int> capacities = [10, 12, 17, 20];
-
+  const RoomsPage({super.key, required this.onJoin});
+  final ValueChanged<int> onJoin;
+  static const capacities = [10, 12, 17, 20];
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(18),
-    children: [
-      const Text('Live voice rooms', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 6),
-      const Text('Select a room capacity. The host is included in the total seats.'),
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('Live voice rooms', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 6),
+    const Text('Host is included in the total seat count.'),
+    const SizedBox(height: 12),
+    ...capacities.map((capacity) => Card(child: ListTile(
+      leading: const CircleAvatar(child: Icon(Icons.graphic_eq)),
+      title: Text('$capacity total seats'),
+      subtitle: Text('Host + up to ${capacity - 1} speakers'),
+      trailing: FilledButton(onPressed: () => onJoin(capacity), child: const Text('Open')),
+    ))),
+    const SizedBox(height: 10),
+    const Text('Room audio is a preview only until a live voice provider is connected.', style: TextStyle(color: Colors.black54)),
+  ]);
+}
+
+class RoomPage extends StatefulWidget {
+  const RoomPage({super.key, required this.capacity, required this.onGift});
+  final int capacity;
+  final ValueChanged<int> onGift;
+  @override
+  State<RoomPage> createState() => _RoomPageState();
+}
+
+class _RoomPageState extends State<RoomPage> {
+  bool muted = false;
+  bool following = false;
+  int joinedSpeakers = 1;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Voice room')),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: const Color(0xFF6C3483), borderRadius: BorderRadius.circular(18)),
+        child: Column(children: [
+          const Icon(Icons.graphic_eq, color: Colors.white, size: 44),
+          const SizedBox(height: 8),
+          const Text('JIMY LIVE Lounge', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+          Text('$joinedSpeakers / ${widget.capacity} seats occupied', style: const TextStyle(color: Colors.white70)),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      const Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      Wrap(spacing: 10, runSpacing: 10, children: List.generate(widget.capacity, (index) => CircleAvatar(
+        backgroundColor: index < joinedSpeakers ? const Color(0xFF8E44AD) : Colors.black12,
+        child: Icon(index == 0 ? Icons.star : (index < joinedSpeakers ? Icons.person : Icons.add), color: index < joinedSpeakers ? Colors.white : Colors.black45),
+      ))),
+      const SizedBox(height: 16),
+      Wrap(spacing: 8, children: [
+        FilledButton.tonalIcon(onPressed: () => setState(() => muted = !muted), icon: Icon(muted ? Icons.mic_off : Icons.mic), label: Text(muted ? 'Unmute' : 'Mute')),
+        FilledButton.tonalIcon(onPressed: () => setState(() => following = !following), icon: Icon(following ? Icons.favorite : Icons.favorite_border), label: Text(following ? 'Following' : 'Follow host')),
+        FilledButton.tonalIcon(onPressed: () { if (joinedSpeakers < widget.capacity) setState(() => joinedSpeakers++); }, icon: const Icon(Icons.add), label: const Text('Take seat')),
+      ]),
+      const SizedBox(height: 18),
+      const Text('Send a gift (demo coins)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      Wrap(spacing: 8, children: [
+        OutlinedButton(onPressed: () => widget.onGift(10), child: const Text('🌹 Rose · 10')),
+        OutlinedButton(onPressed: () => widget.onGift(50), child: const Text('❤️ Heart · 50')),
+        OutlinedButton(onPressed: () => widget.onGift(100), child: const Text('💎 Diamond · 100')),
+      ]),
       const SizedBox(height: 14),
-      ...capacities.map((capacity) => Card(
-        child: ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.graphic_eq)),
-          title: Text('$capacity seats'),
-          subtitle: Text('Host + up to ${capacity - 1} speakers'),
-          trailing: FilledButton(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Demo room'),
-                content: Text('This room supports $capacity total seats, including the host. Live audio is not connected yet.'),
-                actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
-              ),
-            ),
-            child: const Text('Join'),
-          ),
-        ),
-      )),
-    ],
+      const Text('These controls are local preview interactions. Other users will not hear or see them until backend and live audio are integrated.', style: TextStyle(color: Colors.black54)),
+    ]),
   );
 }
 
 class WalletPage extends StatelessWidget {
-  const WalletPage({super.key, required this.coins});
+  const WalletPage({super.key, required this.coins, required this.onGift});
   final int coins;
+  final ValueChanged<int> onGift;
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(18),
-    children: [
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(children: [
-            const Icon(Icons.monetization_on, size: 48, color: Colors.amber),
-            const SizedBox(height: 8),
-            const Text('Demo coin balance'),
-            Text('$coins', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
-          ]),
-        ),
-      ),
-      const SizedBox(height: 12),
-      const Text('Gift catalogue (demo)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-      const ListTile(leading: Text('🌹', style: TextStyle(fontSize: 25)), title: Text('Rose'), trailing: Text('10 coins')),
-      const ListTile(leading: Text('❤️', style: TextStyle(fontSize: 25)), title: Text('Heart'), trailing: Text('50 coins')),
-      const ListTile(leading: Text('💎', style: TextStyle(fontSize: 25)), title: Text('Diamond'), trailing: Text('100 coins')),
-      const Padding(
-        padding: EdgeInsets.only(top: 12),
-        child: Text('Real purchases, host earnings and withdrawals will need secure payment and backend integration.',
-          style: TextStyle(color: Colors.black54)),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    Card(child: Padding(padding: const EdgeInsets.all(24), child: Column(children: [
+      const Icon(Icons.monetization_on, size: 48, color: Colors.amber),
+      const SizedBox(height: 8),
+      const Text('Demo coin balance'),
+      Text('$coins', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+    ]))),
+    const SizedBox(height: 12),
+    const Text('Gift catalogue', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+    _GiftTile(emoji: '🌹', title: 'Rose', price: 10, onSend: onGift),
+    _GiftTile(emoji: '❤️', title: 'Heart', price: 50, onSend: onGift),
+    _GiftTile(emoji: '💎', title: 'Diamond', price: 100, onSend: onGift),
+    const SizedBox(height: 12),
+    const Text('Buy coins and cash withdrawals will be enabled only after secure payment and backend setup.', style: TextStyle(color: Colors.black54)),
+  ]);
+}
+
+class _GiftTile extends StatelessWidget {
+  const _GiftTile({required this.emoji, required this.title, required this.price, required this.onSend});
+  final String emoji;
+  final String title;
+  final int price;
+  final ValueChanged<int> onSend;
+  @override
+  Widget build(BuildContext context) => Card(child: ListTile(
+    leading: Text(emoji, style: const TextStyle(fontSize: 26)),
+    title: Text(title),
+    trailing: FilledButton.tonal(onPressed: () => onSend(price), child: Text('Send · $price')),
+  ));
 }
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key});
+  const ProfilePage({super.key, required this.name, required this.gifts, required this.onEdit, required this.onAdmin});
+  final String name;
+  final int gifts;
+  final VoidCallback onEdit;
+  final VoidCallback onAdmin;
   @override
-  Widget build(BuildContext context) => const Center(
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      CircleAvatar(radius: 42, child: Icon(Icons.person, size: 42)),
-      SizedBox(height: 12),
-      Text('JIMY LIVE Member', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-      SizedBox(height: 6),
-      Text('Profile settings coming soon'),
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    const SizedBox(height: 18),
+    const Center(child: CircleAvatar(radius: 42, child: Icon(Icons.person, size: 42))),
+    const SizedBox(height: 12),
+    Center(child: Text(name, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+    Center(child: Text('$gifts demo gift coins sent', style: const TextStyle(color: Colors.black54))),
+    const SizedBox(height: 18),
+    Card(child: ListTile(leading: const Icon(Icons.edit), title: const Text('Edit display name'), trailing: const Icon(Icons.chevron_right), onTap: onEdit)),
+    Card(child: ListTile(leading: const Icon(Icons.admin_panel_settings), title: const Text('Admin dashboard preview'), subtitle: const Text('Commission and payout example'), trailing: const Icon(Icons.chevron_right), onTap: onAdmin)),
+    const Padding(padding: EdgeInsets.only(top: 12), child: Text('Profile is stored only during this app session. Sign-in and cloud profiles are not connected.', style: TextStyle(color: Colors.black54))),
+  ]);
+}
+
+class AdminPage extends StatelessWidget {
+  const AdminPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Admin dashboard preview')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      const Card(child: ListTile(leading: Icon(Icons.percent), title: Text('Platform commission'), trailing: Text('20%', style: TextStyle(fontWeight: FontWeight.bold)))),
+      const Card(child: ListTile(leading: Icon(Icons.mic), title: Text('Host share'), trailing: Text('80%', style: TextStyle(fontWeight: FontWeight.bold)))),
+      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Example gift revenue split', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const Text('For every $100 of eligible net gift revenue:'),
+        const SizedBox(height: 8),
+        const Text('Platform: $20'),
+        const Text('Host: $80'),
+        const SizedBox(height: 8),
+        Text('Actual payouts must account for payment fees, refunds, taxes and local rules.', style: TextStyle(color: Colors.grey.shade700)),
+      ]))),
+      const Text('This is a read-only preview, not a secured admin system. Real admin access, user moderation, transaction records and payouts need server-side permissions.', style: TextStyle(color: Colors.black54)),
     ]),
   );
 }
