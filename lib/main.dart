@@ -35,7 +35,7 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     final pages = [
       HomePage(coins: coins, onOpenRooms: () => setState(() => tab = 1)),
-      RoomsPage(),
+      const RoomsPage(),
       WalletPage(coins: coins),
       const ProfilePage(),
     ];
@@ -118,7 +118,7 @@ class HomePage extends StatelessWidget {
 }
 
 class RoomsPage extends StatelessWidget {
-  RoomsPage({super.key});
+  const RoomsPage({super.key});
   final List<int> capacities = [10, 12, 17, 20];
 
   @override
