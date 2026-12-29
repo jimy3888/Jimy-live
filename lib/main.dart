@@ -263,10 +263,10 @@ class AdminPage extends StatelessWidget {
       Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Example gift revenue split', style: TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        const Text('For every $100 of eligible net gift revenue:'),
+        const Text('For every \$100 of eligible net gift revenue:'),
         const SizedBox(height: 8),
-        const Text('Platform: $20'),
-        const Text('Host: $80'),
+        const Text('Platform: \$20'),
+        const Text('Host: \$80'),
         const SizedBox(height: 8),
         Text('Actual payouts must account for payment fees, refunds, taxes and local rules.', style: TextStyle(color: Colors.grey.shade700)),
       ]))),
