@@ -119,7 +119,7 @@ class HomePage extends StatelessWidget {
 
 class RoomsPage extends StatelessWidget {
   const RoomsPage({super.key});
-  final List<int> capacities = [10, 12, 17, 20];
+  static const List<int> capacities = [10, 12, 17, 20];
 
   @override
   Widget build(BuildContext context) => ListView(
