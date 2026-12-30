@@ -1,6 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'auth_gate.dart';
 
-void main() => runApp(const JimyLiveApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  const supabaseKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  if (supabaseUrl.isEmpty || supabaseKey.isEmpty) {
+    runApp(const MaterialApp(home: Scaffold(body: Center(child: Text('Supabase setup is missing. Please rebuild from GitHub Actions.')))));
+    return;
+  }
+  await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
+  runApp(const JimyLiveApp());
+}
 
 class JimyLiveApp extends StatelessWidget {
   const JimyLiveApp({super.key});
@@ -13,7 +25,7 @@ class JimyLiveApp extends StatelessWidget {
       useMaterial3: true,
       scaffoldBackgroundColor: const Color(0xFFF8F6FA),
     ),
-    home: const MainScreen(),
+    home: const AuthGate(home: MainScreen()),
   );
 }
 
