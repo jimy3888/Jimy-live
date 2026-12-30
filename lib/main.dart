@@ -329,7 +329,7 @@ class ProfilePage extends StatelessWidget {
     Center(child: Text('$gifts demo gift coins sent', style: const TextStyle(color: Colors.black54))),
     const SizedBox(height: 18),
     Card(child: ListTile(leading: const Icon(Icons.edit), title: const Text('Edit display name'), trailing: const Icon(Icons.chevron_right), onTap: onEdit)),
-    Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Create agency and invite hosts with a code'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
+    Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Admin assigns agency owner; owner invites hosts'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
     Card(child: ListTile(leading: const Icon(Icons.admin_panel_settings), title: const Text('Admin dashboard preview'), subtitle: const Text('Commission and payout example'), trailing: const Icon(Icons.chevron_right), onTap: onAdmin)),
     const Padding(padding: EdgeInsets.only(top: 12), child: Text('Profile is stored only during this app session. Sign-in and cloud profiles are not connected.', style: TextStyle(color: Colors.black54))),
   ]);
@@ -344,15 +344,18 @@ class AgencyPage extends StatefulWidget {
 
 class _AgencyPageState extends State<AgencyPage> {
   final agencyController = TextEditingController();
-  final inviteController = TextEditingController();
+  final ownerController = TextEditingController();
+  final hostController = TextEditingController();
   String? agencyName;
+  String? agencyOwner;
   String? inviteCode;
   final List<String> hosts = [];
 
   @override
   void dispose() {
     agencyController.dispose();
-    inviteController.dispose();
+    ownerController.dispose();
+    hostController.dispose();
     super.dispose();
   }
 
@@ -362,65 +365,63 @@ class _AgencyPageState extends State<AgencyPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Agency management')),
     body: ListView(padding: const EdgeInsets.all(18), children: [
-      const Text('Agency owner', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      const Text('Create your agency, then send its invitation code to a host.'),
+      const Text('Super Admin / Admin', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+      const Text('Only Super Admin or Admin creates an agency and assigns its owner.'),
       const SizedBox(height: 12),
       TextField(controller: agencyController, decoration: const InputDecoration(labelText: 'Agency name', border: OutlineInputBorder())),
+      const SizedBox(height: 8),
+      TextField(controller: ownerController, decoration: const InputDecoration(labelText: 'Assign agency owner (username / ID)', border: OutlineInputBorder())),
       const SizedBox(height: 8),
       FilledButton.icon(
         onPressed: () {
           final name = agencyController.text.trim();
-          if (name.isEmpty) return;
-          setState(() { agencyName = name; inviteCode = _newCode(); });
+          final owner = ownerController.text.trim();
+          if (name.isEmpty || owner.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter agency name and owner first.')));
+            return;
+          }
+          setState(() { agencyName = name; agencyOwner = owner; inviteCode = _newCode(); hosts.clear(); });
         },
-        icon: const Icon(Icons.add_business),
-        label: const Text('Create agency / Generate invite code'),
+        icon: const Icon(Icons.admin_panel_settings),
+        label: const Text('Admin: Create agency and assign owner'),
       ),
       if (agencyName != null) ...[
+        const SizedBox(height: 12),
         Card(child: ListTile(
           leading: const Icon(Icons.business),
           title: Text(agencyName!),
-          subtitle: Text('Invitation code: $inviteCode'),
-          trailing: IconButton(
-            tooltip: 'Share invitation code',
-            icon: const Icon(Icons.share),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Demo: send this code to your host: copy it from the screen.')));
-            },
-          ),
+          subtitle: Text('Owner: $agencyOwner\nHost invitation code: $inviteCode'),
         )),
-        const Text('Send this code to your host. The host can enter it below to request joining.'),
-        const SizedBox(height: 8),
+        const Divider(height: 28),
+        const Text('Agency owner', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const Text('The assigned owner can send this invitation code to hosts.'),
+        SelectableText(inviteCode!, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        FilledButton.icon(
+          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Preview only: share the invitation code shown above.'))),
+          icon: const Icon(Icons.share),
+          label: const Text('Share host invitation code'),
+        ),
+        const SizedBox(height: 12),
         const Text('Agency hosts', style: TextStyle(fontWeight: FontWeight.bold)),
+        TextField(controller: hostController, decoration: const InputDecoration(labelText: 'Add host to demo list', border: OutlineInputBorder())),
+        const SizedBox(height: 6),
+        OutlinedButton(
+          onPressed: () {
+            final host = hostController.text.trim();
+            if (host.isEmpty) return;
+            setState(() { hosts.add(host); hostController.clear(); });
+          },
+          child: const Text('Add host (demo)'),
+        ),
         if (hosts.isEmpty) const Text('No hosts added yet.'),
         ...hosts.map((host) => Card(child: ListTile(
           leading: const CircleAvatar(child: Icon(Icons.mic)),
           title: Text(host),
-          subtitle: const Text('Demo host'),
           trailing: IconButton(icon: const Icon(Icons.person_remove), onPressed: () => setState(() => hosts.remove(host))),
         ))),
       ],
-      const Divider(height: 32),
-      const Text('Host invitation', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      const Text('If an agency owner sends you a code, enter it here to join their agency (preview only).'),
-      const SizedBox(height: 10),
-      TextField(controller: inviteController, decoration: const InputDecoration(labelText: 'Enter agency invitation code', border: OutlineInputBorder())),
-      const SizedBox(height: 8),
-      FilledButton(
-        onPressed: () {
-          final code = inviteController.text.trim();
-          if (code.isEmpty) return;
-          if (agencyName != null && code == inviteCode) {
-            setState(() { if (!hosts.contains('New host')) hosts.add('New host'); });
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Host added to agency demo list.')));
-          } else {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Demo code not found on this device.')));
-          }
-        },
-        child: const Text('Accept invitation'),
-      ),
       const SizedBox(height: 12),
-      const Text('Agency invitations, host lists and removals are currently a local preview. Secure sharing, cross-device joining, earnings and performance reports need Supabase agency tables and server-side permissions.',
+      const Text('This screen is a local preview. Production will restrict agency creation to Super Admin/Admin, save owner assignment and invitations in Supabase, and let the assigned owner invite hosts from other devices.',
         style: TextStyle(color: Colors.black54)),
     ]),
   );
