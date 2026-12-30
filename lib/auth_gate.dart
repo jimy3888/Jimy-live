@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+  const AuthGate({super.key, required this.home});
+  final Widget home;
 
   @override
   Widget build(BuildContext context) {
@@ -11,7 +12,7 @@ class AuthGate extends StatelessWidget {
       stream: client.auth.onAuthStateChange,
       builder: (context, snapshot) {
         if (client.auth.currentSession != null) {
-          return const MainScreen();
+          return home;
         }
         return const AuthScreen();
       },
