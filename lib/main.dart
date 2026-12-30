@@ -63,6 +63,8 @@ class _MainScreenState extends State<MainScreen> {
       WalletPage(coins: coins, onGift: spendGift),
       ProfilePage(name: displayName, gifts: totalGiftCoins, onEdit: _editProfile, onAdmin: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
+      }, onAgency: () {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgencyPage()));
       }),
     ];
     return Scaffold(
@@ -312,11 +314,12 @@ class _GiftTile extends StatelessWidget {
 }
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key, required this.name, required this.gifts, required this.onEdit, required this.onAdmin});
+  const ProfilePage({super.key, required this.name, required this.gifts, required this.onEdit, required this.onAdmin, required this.onAgency});
   final String name;
   final int gifts;
   final VoidCallback onEdit;
   final VoidCallback onAdmin;
+  final VoidCallback onAgency;
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
     const SizedBox(height: 18),
@@ -326,9 +329,101 @@ class ProfilePage extends StatelessWidget {
     Center(child: Text('$gifts demo gift coins sent', style: const TextStyle(color: Colors.black54))),
     const SizedBox(height: 18),
     Card(child: ListTile(leading: const Icon(Icons.edit), title: const Text('Edit display name'), trailing: const Icon(Icons.chevron_right), onTap: onEdit)),
+    Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Create agency and invite hosts with a code'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
     Card(child: ListTile(leading: const Icon(Icons.admin_panel_settings), title: const Text('Admin dashboard preview'), subtitle: const Text('Commission and payout example'), trailing: const Icon(Icons.chevron_right), onTap: onAdmin)),
     const Padding(padding: EdgeInsets.only(top: 12), child: Text('Profile is stored only during this app session. Sign-in and cloud profiles are not connected.', style: TextStyle(color: Colors.black54))),
   ]);
+}
+
+
+class AgencyPage extends StatefulWidget {
+  const AgencyPage({super.key});
+  @override
+  State<AgencyPage> createState() => _AgencyPageState();
+}
+
+class _AgencyPageState extends State<AgencyPage> {
+  final agencyController = TextEditingController();
+  final inviteController = TextEditingController();
+  String? agencyName;
+  String? inviteCode;
+  final List<String> hosts = [];
+
+  @override
+  void dispose() {
+    agencyController.dispose();
+    inviteController.dispose();
+    super.dispose();
+  }
+
+  String _newCode() => 'JIMY-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Agency management')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('Agency owner', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+      const Text('Create your agency, then send its invitation code to a host.'),
+      const SizedBox(height: 12),
+      TextField(controller: agencyController, decoration: const InputDecoration(labelText: 'Agency name', border: OutlineInputBorder())),
+      const SizedBox(height: 8),
+      FilledButton.icon(
+        onPressed: () {
+          final name = agencyController.text.trim();
+          if (name.isEmpty) return;
+          setState(() { agencyName = name; inviteCode = _newCode(); });
+        },
+        icon: const Icon(Icons.add_business),
+        label: const Text('Create agency / Generate invite code'),
+      ),
+      if (agencyName != null) ...[
+        Card(child: ListTile(
+          leading: const Icon(Icons.business),
+          title: Text(agencyName!),
+          subtitle: Text('Invitation code: $inviteCode'),
+          trailing: IconButton(
+            tooltip: 'Share invitation code',
+            icon: const Icon(Icons.share),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Demo: send this code to your host: copy it from the screen.')));
+            },
+          ),
+        )),
+        const Text('Send this code to your host. The host can enter it below to request joining.'),
+        const SizedBox(height: 8),
+        const Text('Agency hosts', style: TextStyle(fontWeight: FontWeight.bold)),
+        if (hosts.isEmpty) const Text('No hosts added yet.'),
+        ...hosts.map((host) => Card(child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.mic)),
+          title: Text(host),
+          subtitle: const Text('Demo host'),
+          trailing: IconButton(icon: const Icon(Icons.person_remove), onPressed: () => setState(() => hosts.remove(host))),
+        ))),
+      ],
+      const Divider(height: 32),
+      const Text('Host invitation', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+      const Text('If an agency owner sends you a code, enter it here to join their agency (preview only).'),
+      const SizedBox(height: 10),
+      TextField(controller: inviteController, decoration: const InputDecoration(labelText: 'Enter agency invitation code', border: OutlineInputBorder())),
+      const SizedBox(height: 8),
+      FilledButton(
+        onPressed: () {
+          final code = inviteController.text.trim();
+          if (code.isEmpty) return;
+          if (agencyName != null && code == inviteCode) {
+            setState(() { if (!hosts.contains('New host')) hosts.add('New host'); });
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Host added to agency demo list.')));
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Demo code not found on this device.')));
+          }
+        },
+        child: const Text('Accept invitation'),
+      ),
+      const SizedBox(height: 12),
+      const Text('Agency invitations, host lists and removals are currently a local preview. Secure sharing, cross-device joining, earnings and performance reports need Supabase agency tables and server-side permissions.',
+        style: TextStyle(color: Colors.black54)),
+    ]),
+  );
 }
 
 class AdminPage extends StatelessWidget {
