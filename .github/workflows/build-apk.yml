@@ -33,7 +33,7 @@ jobs:
           manifest = path.read_text()
           permission = '<uses-permission android:name="android.permission.INTERNET"/>'
           if permission not in manifest:
-              manifest, count = re.subn(r'(<manifest\\b[^>]*>)', r'\\1\\n    ' + permission, manifest, count=1)
+              manifest, count = re.subn(r'(<manifest\b[^>]*>)', r'\1\n    ' + permission, manifest, count=1)
               if count != 1:
                   raise SystemExit("Could not locate manifest opening tag")
               path.write_text(manifest)
