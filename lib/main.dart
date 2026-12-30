@@ -61,7 +61,7 @@ class _MainScreenState extends State<MainScreen> {
       }),
       GiftsPage(coins: coins, onGift: spendGift),
       WalletPage(coins: coins, onGift: spendGift),
-      ProfilePage(name: displayName, gifts: totalGiftCoins, onEdit: _editProfile, onAdmin: () {
+      ProfilePage(name: displayName, gifts: totalGiftCoins, onEdit: _editProfile, onLogout: () async { await Supabase.instance.client.auth.signOut(); }, onAdmin: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
       }, onAgency: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgencyPage()));
@@ -314,10 +314,11 @@ class _GiftTile extends StatelessWidget {
 }
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key, required this.name, required this.gifts, required this.onEdit, required this.onAdmin, required this.onAgency});
+  const ProfilePage({super.key, required this.name, required this.gifts, required this.onEdit, required this.onLogout, required this.onAdmin, required this.onAgency});
   final String name;
   final int gifts;
   final VoidCallback onEdit;
+  final VoidCallback onLogout;
   final VoidCallback onAdmin;
   final VoidCallback onAgency;
   @override
@@ -331,6 +332,7 @@ class ProfilePage extends StatelessWidget {
     Card(child: ListTile(leading: const Icon(Icons.edit), title: const Text('Edit display name'), trailing: const Icon(Icons.chevron_right), onTap: onEdit)),
     Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Admin assigns agency owner; owner invites hosts'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
     Card(child: ListTile(leading: const Icon(Icons.admin_panel_settings), title: const Text('Admin dashboard preview'), subtitle: const Text('Commission and payout example'), trailing: const Icon(Icons.chevron_right), onTap: onAdmin)),
+    Card(child: ListTile(leading: const Icon(Icons.logout), title: const Text('Log out'), subtitle: const Text('Sign out to register or use another account'), onTap: onLogout)),
     const Padding(padding: EdgeInsets.only(top: 12), child: Text('Profile is stored only during this app session. Sign-in and cloud profiles are not connected.', style: TextStyle(color: Colors.black54))),
   ]);
 }
