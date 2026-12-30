@@ -59,6 +59,7 @@ class _MainScreenState extends State<MainScreen> {
         setState(() => roomCapacity = capacity);
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoomPage(capacity: capacity, onGift: spendGift)));
       }),
+      GiftsPage(coins: coins, onGift: spendGift),
       WalletPage(coins: coins, onGift: spendGift),
       ProfilePage(name: displayName, gifts: totalGiftCoins, onEdit: _editProfile, onAdmin: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
@@ -79,6 +80,7 @@ class _MainScreenState extends State<MainScreen> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.mic_none), selectedIcon: Icon(Icons.mic), label: 'Rooms'),
+          NavigationDestination(icon: Icon(Icons.card_giftcard), selectedIcon: Icon(Icons.card_giftcard), label: 'Gifts'),
           NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
@@ -140,11 +142,41 @@ class RoomsPage extends StatelessWidget {
   const RoomsPage({super.key, required this.onJoin});
   final ValueChanged<int> onJoin;
   static const capacities = [10, 12, 17, 20];
+  Future<void> _createRoom(BuildContext context) async {
+    int capacity = 20;
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
+        title: const Text('Create a voice room'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Select total seats (host included):'),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            value: capacity,
+            items: [10, 12, 17, 20].map((n) => DropdownMenuItem(value: n, child: Text('$n seats'))).toList(),
+            onChanged: (value) { if (value != null) setDialogState(() => capacity = value); },
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, capacity), child: const Text('Create room')),
+        ],
+      )),
+    );
+    if (selected != null) onJoin(selected);
+  }
+
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
     const Text('Live voice rooms', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
     const SizedBox(height: 6),
     const Text('Host is included in the total seat count.'),
+    const SizedBox(height: 12),
+    FilledButton.icon(
+      onPressed: () => _createRoom(context),
+      icon: const Icon(Icons.add),
+      label: const Text('Create Room'),
+    ),
     const SizedBox(height: 12),
     ...capacities.map((capacity) => Card(child: ListTile(
       leading: const CircleAvatar(child: Icon(Icons.graphic_eq)),
@@ -206,6 +238,41 @@ class _RoomPageState extends State<RoomPage> {
       const Text('These controls are local preview interactions. Other users will not hear or see them until backend and live audio are integrated.', style: TextStyle(color: Colors.black54)),
     ]),
   );
+}
+
+class GiftsPage extends StatefulWidget {
+  const GiftsPage({super.key, required this.coins, required this.onGift});
+  final int coins;
+  final ValueChanged<int> onGift;
+  @override
+  State<GiftsPage> createState() => _GiftsPageState();
+}
+
+class _GiftsPageState extends State<GiftsPage> {
+  int combo = 1;
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('Gift centre', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 6),
+    Text('Available demo coins: ${widget.coins}'),
+    const SizedBox(height: 18),
+    const Text('Select gift combo', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 10),
+    Wrap(spacing: 8, children: [1, 5, 10, 20].map((n) => ChoiceChip(
+      label: Text('${n}x'),
+      selected: combo == n,
+      onSelected: (_) => setState(() => combo = n),
+    )).toList()),
+    const SizedBox(height: 18),
+    const Text('Send gifts', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 8),
+    _GiftTile(emoji: '🌹', title: 'Rose', price: 10 * combo, onSend: widget.onGift),
+    _GiftTile(emoji: '❤️', title: 'Heart', price: 50 * combo, onSend: widget.onGift),
+    _GiftTile(emoji: '💎', title: 'Diamond', price: 100 * combo, onSend: widget.onGift),
+    const SizedBox(height: 10),
+    Text('Each tap sends the selected combo of ${combo}x. Gift sending is currently a local demo; live gift animations and transactions need backend integration.',
+      style: const TextStyle(color: Colors.black54)),
+  ]);
 }
 
 class WalletPage extends StatelessWidget {
