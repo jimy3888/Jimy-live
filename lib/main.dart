@@ -356,6 +356,7 @@ class _RoomPageState extends State<RoomPage> {
   bool loadingRoomAdmins = false;
   Set<String> roomAdminIds = {};
   Map<int, String> occupants = {};
+  Map<String, int> roomDiamondsReceived = {};
   RealtimeChannel? seatChannel;
   RealtimeChannel? chatChannel;
   final chatController = TextEditingController();
@@ -622,12 +623,33 @@ class _RoomPageState extends State<RoomPage> {
         occupants = next;
         loadingSeats = false;
       });
+      await _loadRoomDiamonds();
     } catch (error) {
       if (!mounted) return;
       setState(() => loadingSeats = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Seats could not be loaded: $error')),
       );
+    }
+  }
+
+  Future<void> _loadRoomDiamonds() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('gift_transactions')
+          .select('receiver_id, host_diamonds')
+          .eq('room_id', widget.roomId);
+      if (!mounted) return;
+      final totals = <String, int>{};
+      for (final row in rows) {
+        final receiverId = row['receiver_id']?.toString();
+        if (receiverId == null) continue;
+        totals[receiverId] = (totals[receiverId] ?? 0) +
+            ((row['host_diamonds'] as num?)?.toInt() ?? 0);
+      }
+      setState(() => roomDiamondsReceived = totals);
+    } catch (_) {
+      // Keep seat display working if gift totals are not readable.
     }
   }
 
@@ -877,6 +899,7 @@ class _RoomPageState extends State<RoomPage> {
       } catch (_) {}
     }
     if (!mounted) return;
+    await _loadRoomDiamonds();
     roomGiftAnimationTimer?.cancel();
     setState(() {
       latestRoomGift = {
@@ -980,6 +1003,10 @@ class _RoomPageState extends State<RoomPage> {
                 const SizedBox(height: 5),
                 Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11, fontWeight: isHostSeat || isMine ? FontWeight.bold : FontWeight.normal)),
+                if (isOccupied && (roomDiamondsReceived[occupantId] ?? 0) > 0)
+                  Text('💎 ${roomDiamondsReceived[occupantId]}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF873E9B))),
               ]),
             );
           },
