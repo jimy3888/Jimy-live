@@ -754,10 +754,16 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   void _startComboSend() {
-    if (activeComboGift == null || activeComboReceiver == null || comboSendTimer != null) return;
+    if (activeComboGift == null || activeComboReceiver == null) return;
+    comboSendTimer?.cancel();
     _sendComboGiftOnce();
-    comboSendTimer = Timer.periodic(const Duration(milliseconds: 650), (_) {
-      _sendComboGiftOnce();
+    comboSendTimer = Timer(const Duration(seconds: 3), () {
+      comboSendTimer = null;
+      if (!mounted) return;
+      setState(() {
+        activeComboGift = null;
+        activeComboReceiver = null;
+      });
     });
   }
 
@@ -964,18 +970,13 @@ class _RoomPageState extends State<RoomPage> {
       ]),
       floatingActionButton: activeComboGift == null
           ? null
-          : Listener(
-              onPointerDown: (_) => _startComboSend(),
-              onPointerUp: (_) => _stopComboSend(),
-              onPointerCancel: (_) => _stopComboSend(),
-              child: FloatingActionButton.extended(
-                heroTag: 'room-gift-combo',
-                onPressed: () {},
-                backgroundColor: const Color(0xFF8E44AD),
-                foregroundColor: Colors.white,
-                icon: Text((activeComboGift!['emoji'] ?? '🎁').toString(), style: const TextStyle(fontSize: 22)),
-                label: Text('HOLD TO SEND  x$comboCount'),
-              ),
+          : FloatingActionButton.extended(
+              heroTag: 'room-gift-combo',
+              onPressed: _startComboSend,
+              backgroundColor: const Color(0xFF8E44AD),
+              foregroundColor: Colors.white,
+              icon: Text((activeComboGift!['emoji'] ?? '🎁').toString(), style: const TextStyle(fontSize: 22)),
+              label: Text('TAP TO SEND  x$comboCount'),
             ),
       bottomNavigationBar: SafeArea(
         top: false,
