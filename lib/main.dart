@@ -382,17 +382,14 @@ class _RoomPageState extends State<RoomPage> {
           callback: (_) => _loadMessages(),
         )
         .subscribe();
+    // DELETE change events are not reliably filterable by room_id in Supabase Realtime.
+    // Listen for seat changes and reload only this room's rows.
     seatChannel = Supabase.instance.client
         .channel('room-seats-${widget.roomId}')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'room_seats',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'room_id',
-            value: widget.roomId,
-          ),
           callback: (_) => _loadSeats(),
         )
         .subscribe();
