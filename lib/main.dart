@@ -362,6 +362,11 @@ class _RoomPageState extends State<RoomPage> {
   List<Map<String, dynamic>> messages = [];
   bool sendingMessage = false;
   Timer? seatRefreshTimer;
+  Timer? comboSendTimer;
+  Map<String, dynamic>? activeComboGift;
+  String? activeComboReceiver;
+  int comboCount = 0;
+  bool comboRequestInFlight = false;
 
   @override
   void initState() {
@@ -406,6 +411,7 @@ class _RoomPageState extends State<RoomPage> {
   @override
   void dispose() {
     seatRefreshTimer?.cancel();
+    comboSendTimer?.cancel();
     chatController.dispose();
     if (seatChannel != null) {
       Supabase.instance.client.removeChannel(seatChannel!);
@@ -721,9 +727,14 @@ class _RoomPageState extends State<RoomPage> {
                         title: Text((gift['name'] ?? 'Gift').toString()),
                         subtitle: Text(lucky ? '$price coins · Lucky Gift (10% Host / 90% Main Admin)' : '$price coins · 100% Host'),
                         trailing: const Icon(Icons.send),
-                        onTap: () async {
+                        onTap: () {
                           Navigator.pop(sheetContext);
-                          await _sendRoomGift(receiverId, gift);
+                          if (!mounted) return;
+                          setState(() {
+                            activeComboGift = Map<String, dynamic>.from(gift);
+                            activeComboReceiver = receiverId;
+                            comboCount = 0;
+                          });
                         },
                       );
                     }).toList(),
@@ -742,7 +753,19 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
-  Future<void> _sendRoomGift(String receiverId, Map<String, dynamic> gift) async {
+  void _startComboSend() {
+    if (activeComboGift == null || activeComboReceiver == null || comboSendTimer != null) return;
+    _sendComboGiftOnce();
+    comboSendTimer = Timer.periodic(const Duration(milliseconds: 650), (_) {
+      _sendComboGiftOnce();
+    });
+  }
+
+  Future<void> _sendComboGiftOnce() async {
+    if (comboRequestInFlight || activeComboGift == null || activeComboReceiver == null) return;
+    comboRequestInFlight = true;
+    final gift = Map<String, dynamic>.from(activeComboGift!);
+    final receiverId = activeComboReceiver!;
     try {
       final result = await Supabase.instance.client.rpc('jimy_send_gift', params: {
         'p_room_id': widget.roomId,
@@ -751,18 +774,42 @@ class _RoomPageState extends State<RoomPage> {
       });
       if (!mounted) return;
       final row = (result as List).first as Map;
+      setState(() => comboCount++);
       final spent = (row['coins_spent'] as num).toInt();
       final hostEarned = (row['host_diamonds_earned'] as num).toInt();
       final adminEarned = (row['main_admin_diamonds_earned'] as num).toInt();
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gift sent! $spent coins spent · Host +$hostEarned diamonds${adminEarned > 0 ? ' · Main Admin +$adminEarned' : ''}')),
+        SnackBar(
+          duration: const Duration(milliseconds: 900),
+          content: Text('${gift['emoji'] ?? '🎁'} ${gift['name']} sent · x$comboCount · $spent coins · Host +$hostEarned diamonds${adminEarned > 0 ? ' · Admin +$adminEarned' : ''}'),
+        ),
       );
     } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gift sending failed: $error')),
-      );
+      comboSendTimer?.cancel();
+      comboSendTimer = null;
+      if (mounted) {
+        setState(() {
+          activeComboGift = null;
+          activeComboReceiver = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gift sending failed: $error')),
+        );
+      }
+    } finally {
+      comboRequestInFlight = false;
     }
+  }
+
+  void _stopComboSend() {
+    comboSendTimer?.cancel();
+    comboSendTimer = null;
+    if (!mounted) return;
+    setState(() {
+      activeComboGift = null;
+      activeComboReceiver = null;
+    });
   }
 
   void _addChatEmoji() {
@@ -915,6 +962,21 @@ class _RoomPageState extends State<RoomPage> {
         ),
         const SizedBox(height: 18),
       ]),
+      floatingActionButton: activeComboGift == null
+          ? null
+          : Listener(
+              onPointerDown: (_) => _startComboSend(),
+              onPointerUp: (_) => _stopComboSend(),
+              onPointerCancel: (_) => _stopComboSend(),
+              child: FloatingActionButton.extended(
+                heroTag: 'room-gift-combo',
+                onPressed: () {},
+                backgroundColor: const Color(0xFF8E44AD),
+                foregroundColor: Colors.white,
+                icon: Text((activeComboGift!['emoji'] ?? '🎁').toString(), style: const TextStyle(fontSize: 22)),
+                label: Text('HOLD TO SEND  x$comboCount'),
+              ),
+            ),
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
