@@ -1084,7 +1084,7 @@ class _RoomPageState extends State<RoomPage> {
         child: Container(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
           decoration: BoxDecoration(
-            color: const Color(0xFF075B46),
+            color: const Color(0xFF873E9B),
             border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.18))),
           ),
           child: Row(children: [
