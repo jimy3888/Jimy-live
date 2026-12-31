@@ -372,6 +372,9 @@ class _RoomPageState extends State<RoomPage> {
   int comboCount = 0;
   bool comboRequestInFlight = false;
   RealtimeChannel? giftChannel;
+  RealtimeChannel? emojiChannel;
+  final Map<String, String> activeSeatEmojis = {};
+  final Map<String, Timer> seatEmojiTimers = {};
   Timer? roomGiftAnimationTimer;
   Map<String, dynamic>? latestRoomGift;
   bool showRoomGiftAnimation = false;
@@ -395,6 +398,20 @@ class _RoomPageState extends State<RoomPage> {
             value: widget.roomId,
           ),
           callback: (_) => _loadMessages(),
+        )
+        .subscribe();
+    emojiChannel = Supabase.instance.client
+        .channel('room-emojis-${widget.roomId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'room_emoji_reactions',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'room_id',
+            value: widget.roomId,
+          ),
+          callback: _handleSeatEmojiEvent,
         )
         .subscribe();
     giftChannel = Supabase.instance.client
@@ -435,6 +452,10 @@ class _RoomPageState extends State<RoomPage> {
     seatRefreshTimer?.cancel();
     comboSendTimer?.cancel();
     roomGiftAnimationTimer?.cancel();
+    for (final timer in seatEmojiTimers.values) { timer.cancel(); }
+    if (emojiChannel != null) {
+      Supabase.instance.client.removeChannel(emojiChannel!);
+    }
     if (giftChannel != null) {
       Supabase.instance.client.removeChannel(giftChannel!);
     }
@@ -928,10 +949,71 @@ class _RoomPageState extends State<RoomPage> {
     });
   }
 
-  void _addChatEmoji() {
-    final text = chatController.text;
-    chatController.text = '$text🙂';
-    chatController.selection = TextSelection.collapsed(offset: chatController.text.length);
+  void _handleSeatEmojiEvent(PostgresChangePayload payload) {
+    final row = payload.newRecord;
+    final userId = row['user_id']?.toString();
+    final emoji = row['emoji']?.toString();
+    if (userId == null || emoji == null || !occupants.values.contains(userId)) return;
+    seatEmojiTimers[userId]?.cancel();
+    setState(() => activeSeatEmojis[userId] = emoji);
+    seatEmojiTimers[userId] = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      setState(() => activeSeatEmojis.remove(userId));
+      seatEmojiTimers.remove(userId);
+    });
+  }
+
+  Future<void> _addChatEmoji() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    if (!occupants.values.contains(user.id)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pehle apni seat par baithain.')),
+      );
+      return;
+    }
+    const emojis = ['😀', '😂', '😍', '🥰', '😎', '😭', '🔥', '👏', '❤️', '👍', '🎉', '🥳', '😘', '💯', '🤩', '😮', '🙌', '💖', '🌹', '🦋'];
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Choose a seat emoji', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: emojis.map((emoji) => InkWell(
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    try {
+                      await Supabase.instance.client.from('room_emoji_reactions').insert({
+                        'room_id': widget.roomId,
+                        'user_id': user.id,
+                        'emoji': emoji,
+                      });
+                    } catch (error) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Emoji send nahi hua: $error')),
+                      );
+                    }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(5),
+                    child: Text(emoji, style: const TextStyle(fontSize: 32)),
+                  ),
+                )).toList(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -1015,6 +1097,19 @@ class _RoomPageState extends State<RoomPage> {
               borderRadius: BorderRadius.circular(40),
               onTap: !canSelectSeat || !canSelectHostSeat ? null : () => _takeSeat(seatNumber),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(
+                  height: 34,
+                  child: occupantId != null && activeSeatEmojis.containsKey(occupantId)
+                      ? TweenAnimationBuilder<double>(
+                          key: ValueKey('${occupantId}-${activeSeatEmojis[occupantId]}'),
+                          tween: Tween(begin: 0.35, end: 1),
+                          duration: const Duration(milliseconds: 350),
+                          curve: Curves.elasticOut,
+                          builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                          child: Text(activeSeatEmojis[occupantId]!, style: const TextStyle(fontSize: 30)),
+                        )
+                      : const SizedBox.shrink(),
+                ),
                 CircleAvatar(
                   radius: 29,
                   backgroundColor: isHostSeat
