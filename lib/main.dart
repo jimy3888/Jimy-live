@@ -117,6 +117,7 @@ class _MainScreenState extends State<MainScreen> {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoomPage(
           roomId: room['id'].toString(),
           hostId: room['host_id'].toString(),
+          roomName: (room['room_name'] ?? 'Voice room').toString(),
           capacity: capacity,
           onGift: spendGift,
         )));
@@ -338,9 +339,10 @@ class _RoomsPageState extends State<RoomsPage> {
 }
 
 class RoomPage extends StatefulWidget {
-  const RoomPage({super.key, required this.roomId, required this.hostId, required this.capacity, required this.onGift});
+  const RoomPage({super.key, required this.roomId, required this.hostId, required this.roomName, required this.capacity, required this.onGift});
   final String roomId;
   final String hostId;
+  final String roomName;
   final int capacity;
   final ValueChanged<int> onGift;
   @override
@@ -926,7 +928,25 @@ class _RoomPageState extends State<RoomPage> {
     final occupiedCount = occupants.length;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Voice room'),
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            const CircleAvatar(
+              radius: 19,
+              backgroundColor: Color(0xFF873E9B),
+              child: Icon(Icons.graphic_eq, color: Colors.white, size: 22),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                widget.roomName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton.icon(
             onPressed: changingSeat ? null : _leaveRoom,
