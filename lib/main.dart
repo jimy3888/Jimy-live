@@ -821,8 +821,12 @@ class _RoomPageState extends State<RoomPage> {
           activeComboGift = null;
           activeComboReceiver = null;
         });
+        final message = error is PostgrestException &&
+                error.message.toLowerCase().contains('not enough coins')
+            ? 'Coins khatam hain. Gift bhejne ke liye wallet recharge karein.'
+            : 'Gift send nahi ho saka. Dobara koshish karein.';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gift sending failed: $error')),
+          SnackBar(content: Text(message)),
         );
       }
     } finally {
