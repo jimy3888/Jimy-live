@@ -412,7 +412,7 @@ class _RoomPageState extends State<RoomPage> {
   Timer? roomGiftAnimationTimer;
   Map<String, dynamic>? latestRoomGift;
   bool showRoomGiftAnimation = false;
-  double seatRadius = 29;
+  int currentCapacity = 20;
   Color roomThemeColor = const Color(0xFF6C3483);
   String? roomThemeImageUrl;
   Timer? roomThemeRefreshTimer;
@@ -433,6 +433,7 @@ class _RoomPageState extends State<RoomPage> {
   @override
   void initState() {
     super.initState();
+    currentCapacity = widget.capacity;
     _loadSeats();
     _loadRoomParticipants();
     _sendPresenceHeartbeat();
@@ -858,11 +859,39 @@ class _RoomPageState extends State<RoomPage> {
     );
   }
 
+
+  Future<void> _changeRoomCapacity(int capacity) async {
+    if (Supabase.instance.client.auth.currentUser?.id != widget.hostId) return;
+    if (occupants.keys.any((seatNumber) => seatNumber > capacity)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Seat $capacity se upar occupied hai. Pehle un seats ko free karain.')),
+      );
+      return;
+    }
+    try {
+      await Supabase.instance.client.from('rooms').update({'capacity': capacity}).eq('id', widget.roomId).eq('host_id', widget.hostId);
+      if (!mounted) return;
+      setState(() => currentCapacity = capacity);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Room seats updated to $capacity.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Seat quantity update failed: $error')));
+    }
+  }
+
   Future<void> _showRoomManagement() async {
     if (Supabase.instance.client.auth.currentUser?.id != widget.hostId && !isRoomAdmin) return;
     await showModalBottomSheet<void>(context: context, showDragHandle: true, builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Room Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 10), const Text('Seat size'),
-      SegmentedButton<double>(segments: const [ButtonSegment(value: 23, label: Text('Small')), ButtonSegment(value: 29, label: Text('Normal')), ButtonSegment(value: 35, label: Text('Large'))], selected: {seatRadius}, onSelectionChanged: (v) { setState(() => seatRadius = v.first); setSheetState(() {}); }),
+      const Text('Room Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 10),
+      if (Supabase.instance.client.auth.currentUser?.id == widget.hostId) ...[
+        const Text('Seats Quantity'),
+        DropdownButtonFormField<int>(
+          value: currentCapacity,
+          decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Total seats (Host included)'),
+          items: [10, 12, 17, 20].map((count) => DropdownMenuItem(value: count, child: Text('$count Seats'))).toList(),
+          onChanged: (value) async { if (value != null) { await _changeRoomCapacity(value); if (mounted) setSheetState(() {}); } },
+        ),
+      ],
       const Divider(), const Text('Room theme picture'),
       OutlinedButton.icon(onPressed: Supabase.instance.client.auth.currentUser?.id == widget.hostId ? _chooseRoomThemePicture : null, icon: const Icon(Icons.wallpaper), label: const Text('Choose picture theme')),
       if (roomThemeImageUrl != null) const Text('Picture theme is active for all room members.', style: TextStyle(fontSize: 12, color: Colors.green)),
@@ -952,7 +981,9 @@ class _RoomPageState extends State<RoomPage> {
           .from('room_seats')
           .select('user_id, seat_number')
           .eq('room_id', widget.roomId);
+      final roomRow = await Supabase.instance.client.from('rooms').select('capacity').eq('id', widget.roomId).maybeSingle();
       if (!mounted) return;
+      final latestCapacity = (roomRow?['capacity'] as num?)?.toInt() ?? currentCapacity;
       final next = <int, String>{};
       for (final row in rows) {
         final number = (row['seat_number'] as num).toInt();
@@ -960,6 +991,7 @@ class _RoomPageState extends State<RoomPage> {
       }
       setState(() {
         occupants = next;
+        currentCapacity = [10, 12, 17, 20].contains(latestCapacity) ? latestCapacity : currentCapacity;
         loadingSeats = false;
       });
       await _loadRoomDiamonds();
@@ -1490,7 +1522,7 @@ class _RoomPageState extends State<RoomPage> {
             const Icon(Icons.graphic_eq, color: Colors.white, size: 44),
             const SizedBox(height: 8),
             const Text('JIMY LIVE Lounge', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-            Text('$occupiedCount / ${widget.capacity} seats occupied', style: const TextStyle(color: Colors.white70)),
+            Text('$occupiedCount / ${currentCapacity} seats occupied', style: const TextStyle(color: Colors.white70)),
           ]),
         ),
         const SizedBox(height: 18),
@@ -1517,7 +1549,7 @@ class _RoomPageState extends State<RoomPage> {
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: widget.capacity,
+          itemCount: currentCapacity,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 5,
             mainAxisSpacing: 14,
@@ -1548,7 +1580,7 @@ class _RoomPageState extends State<RoomPage> {
                   clipBehavior: Clip.none,
                   children: [
                     CircleAvatar(
-                      radius: seatRadius,
+                      radius: 29,
                       backgroundColor: isHostSeat
                           ? const Color(0xFF8E44AD)
                           : isMine
@@ -1564,7 +1596,7 @@ class _RoomPageState extends State<RoomPage> {
                     ),
                     if (occupantId != null && activeSeatEmojis.containsKey(occupantId))
                       Positioned(
-                        top: -seatRadius * 0.25,
+                        top: -29 * 0.25,
                         child: TweenAnimationBuilder<double>(
                           key: ValueKey('${occupantId}-${activeSeatEmojis[occupantId]}'),
                           tween: Tween(begin: 0.35, end: 1),
@@ -1573,8 +1605,8 @@ class _RoomPageState extends State<RoomPage> {
                           builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
                           child: Image.network(
                             seatEmojiGifUrls[activeSeatEmojis[occupantId]!] ?? '',
-                            width: seatRadius * 1.75,
-                            height: seatRadius * 1.75,
+                            width: 29 * 1.75,
+                            height: 29 * 1.75,
                             fit: BoxFit.contain,
                             errorBuilder: (_, __, ___) => Text(activeSeatEmojis[occupantId]!, style: const TextStyle(fontSize: 30)),
                           ),
