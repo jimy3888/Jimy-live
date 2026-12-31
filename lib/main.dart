@@ -1388,7 +1388,7 @@ class _RoomPageState extends State<RoomPage> {
     try {
       final rows = await Supabase.instance.client
           .from('gift_catalog')
-          .select('id, name, emoji, coin_price, is_lucky')
+          .select('id, name, emoji, coin_price, is_lucky, gift_group')
           .eq('is_active', true)
           .order('coin_price');
       if (!mounted) return;
@@ -1399,62 +1399,96 @@ class _RoomPageState extends State<RoomPage> {
         );
         return;
       }
+      const groups = ['Events', 'Gift', 'Lucky', 'Lucky Draw', 'CP', 'Friend', 'Country', 'Celebrity'];
       await showModalBottomSheet<void>(
         context: context,
+        isScrollControlled: true,
         showDragHandle: true,
-        builder: (sheetContext) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Send a Gift', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 148,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: gifts.map((gift) {
-                      final price = (gift['coin_price'] as num).toInt();
-                      final lucky = gift['is_lucky'] == true;
-                      return SizedBox(
-                        width: 112,
-                        child: Card(
-                          margin: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () {
-                              Navigator.pop(sheetContext);
-                              if (!mounted) return;
-                              setState(() {
-                                activeComboGift = Map<String, dynamic>.from(gift);
-                                activeComboReceiver = receiverId;
-                                comboCount = 0;
-                              });
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text((gift['emoji'] ?? '🎁').toString(), style: const TextStyle(fontSize: 34)),
-                                  const SizedBox(height: 4),
-                                  Text('$price coins', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF873E9B))),
-                                  const SizedBox(height: 4),
-                                  Text((gift['name'] ?? 'Gift').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                                  if (lucky) const Text('Lucky', style: TextStyle(fontSize: 10, color: Color(0xFF873E9B))),
-                                ],
-                              ),
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (context, setSheetState) {
+            String selectedGroup = 'Gift';
+            final filteredGifts = gifts.where((gift) {
+              final group = (gift['gift_group'] ?? (gift['is_lucky'] == true ? 'Lucky' : 'Gift')).toString();
+              return group == selectedGroup;
+            }).toList();
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+                child: SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.62,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Center(child: Text('Send a Gift', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 42,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: groups.map((group) => Padding(
+                            padding: const EdgeInsets.only(right: 7),
+                            child: ChoiceChip(
+                              label: Text(group),
+                              selected: selectedGroup == group,
+                              onSelected: (_) => setSheetState(() { selectedGroup = group; }),
                             ),
-                          ),
+                          )).toList(),
                         ),
-                      );
-                    }).toList(),
+                      ),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: filteredGifts.isEmpty
+                            ? Center(child: Text('No $selectedGroup gifts available yet.', style: const TextStyle(color: Colors.black54)))
+                            : GridView.builder(
+                                itemCount: filteredGifts.length,
+                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 4,
+                                  mainAxisSpacing: 8,
+                                  crossAxisSpacing: 8,
+                                  childAspectRatio: 0.78,
+                                ),
+                                itemBuilder: (context, index) {
+                                  final gift = filteredGifts[index];
+                                  final price = (gift['coin_price'] as num).toInt();
+                                  final lucky = gift['is_lucky'] == true;
+                                  return Card(
+                                    margin: EdgeInsets.zero,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: () {
+                                        Navigator.pop(sheetContext);
+                                        if (!mounted) return;
+                                        setState(() {
+                                          activeComboGift = Map<String, dynamic>.from(gift);
+                                          activeComboReceiver = receiverId;
+                                          comboCount = 0;
+                                        });
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(5),
+                                        child: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text((gift['emoji'] ?? '🎁').toString(), style: const TextStyle(fontSize: 29)),
+                                            const SizedBox(height: 3),
+                                            Text('$price coins', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF873E9B))),
+                                            const SizedBox(height: 3),
+                                            Text((gift['name'] ?? 'Gift').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 10)),
+                                            if (lucky) const Text('Lucky', style: TextStyle(fontSize: 9, color: Color(0xFF873E9B))),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       );
     } catch (error) {
