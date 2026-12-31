@@ -738,26 +738,44 @@ class _RoomPageState extends State<RoomPage> {
               children: [
                 const Text('Send a Gift', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
-                Flexible(
+                SizedBox(
+                  height: 148,
                   child: ListView(
-                    shrinkWrap: true,
+                    scrollDirection: Axis.horizontal,
                     children: gifts.map((gift) {
                       final price = (gift['coin_price'] as num).toInt();
                       final lucky = gift['is_lucky'] == true;
-                      return ListTile(
-                        leading: Text((gift['emoji'] ?? '🎁').toString(), style: const TextStyle(fontSize: 30)),
-                        title: Text((gift['name'] ?? 'Gift').toString()),
-                        subtitle: Text(lucky ? '$price coins · Lucky Gift (10% Host / 90% Main Admin)' : '$price coins · 100% Host'),
-                        trailing: const Icon(Icons.send),
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          if (!mounted) return;
-                          setState(() {
-                            activeComboGift = Map<String, dynamic>.from(gift);
-                            activeComboReceiver = receiverId;
-                            comboCount = 0;
-                          });
-                        },
+                      return SizedBox(
+                        width: 112,
+                        child: Card(
+                          margin: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              if (!mounted) return;
+                              setState(() {
+                                activeComboGift = Map<String, dynamic>.from(gift);
+                                activeComboReceiver = receiverId;
+                                comboCount = 0;
+                              });
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text((gift['emoji'] ?? '🎁').toString(), style: const TextStyle(fontSize: 34)),
+                                  const SizedBox(height: 5),
+                                  Text((gift['name'] ?? 'Gift').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                  const SizedBox(height: 4),
+                                  Text('$price coins', style: const TextStyle(fontSize: 11)),
+                                  if (lucky) const Text('Lucky', style: TextStyle(fontSize: 10, color: Color(0xFF873E9B))),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       );
                     }).toList(),
                   ),
