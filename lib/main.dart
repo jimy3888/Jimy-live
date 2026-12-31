@@ -381,6 +381,9 @@ class _RoomPageState extends State<RoomPage> {
   RealtimeChannel? giftChannel;
   RealtimeChannel? emojiChannel;
   RealtimeChannel? privateMessageChannel;
+  RealtimeChannel? micChannel;
+  final Map<String, bool> micMutedUsers = {};
+  bool forceMuted = false;
   final Map<String, String> activeSeatEmojis = {};
   final Map<String, Timer> seatEmojiTimers = {};
   Timer? roomGiftAnimationTimer;
@@ -403,6 +406,28 @@ class _RoomPageState extends State<RoomPage> {
     _loadRoomPermission();
     _loadRoomAdmins();
     _loadPendingSeatRequests();
+    _loadMicControls();
+    micChannel = Supabase.instance.client
+        .channel('room-mic-controls-${widget.roomId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'room_mic_controls',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'room_id', value: widget.roomId),
+          callback: (payload) {
+            _loadMicControls();
+            final changedUser = payload.newRecord['user_id']?.toString();
+            if (changedUser == Supabase.instance.client.auth.currentUser?.id) {
+              final isNowMuted = payload.newRecord['is_muted'] == true;
+              if (mounted && isNowMuted && !forceMuted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your microphone was muted by the Host or Room Admin.')));
+              } else if (mounted && !isNowMuted && forceMuted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Host or Room Admin allowed your microphone again.')));
+              }
+              if (mounted) setState(() => forceMuted = isNowMuted);
+            }
+          },
+        ).subscribe();
     _loadMessages();
     chatChannel = Supabase.instance.client
         .channel('room-chat-${widget.roomId}')
@@ -486,6 +511,7 @@ class _RoomPageState extends State<RoomPage> {
       if (mounted && !loadingSeats && !changingSeat) {
         _loadSeats();
         _loadRoomParticipants();
+        _loadMicControls();
         if (Supabase.instance.client.auth.currentUser?.id == widget.hostId || isRoomAdmin) _loadPendingSeatRequests();
       }
     });
@@ -504,6 +530,9 @@ class _RoomPageState extends State<RoomPage> {
     if (privateMessageChannel != null) {
       Supabase.instance.client.removeChannel(privateMessageChannel!);
     }
+    if (micChannel != null) {
+      Supabase.instance.client.removeChannel(micChannel!);
+    }
     if (emojiChannel != null) {
       Supabase.instance.client.removeChannel(emojiChannel!);
     }
@@ -518,6 +547,43 @@ class _RoomPageState extends State<RoomPage> {
       Supabase.instance.client.removeChannel(chatChannel!);
     }
     super.dispose();
+  }
+
+  Future<void> _loadMicControls() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('room_mic_controls')
+          .select('user_id, is_muted')
+          .eq('room_id', widget.roomId);
+      if (!mounted) return;
+      final statuses = <String, bool>{};
+      for (final row in rows) {
+        statuses[row['user_id'].toString()] = row['is_muted'] == true;
+      }
+      final myId = Supabase.instance.client.auth.currentUser?.id;
+      setState(() {
+        micMutedUsers
+          ..clear()
+          ..addAll(statuses);
+        forceMuted = myId != null && (statuses[myId] ?? false);
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _setUserMic(String userId, bool shouldMute) async {
+    try {
+      await Supabase.instance.client.rpc('jimy_set_user_mic', params: {
+        'p_room_id': widget.roomId,
+        'p_user_id': userId,
+        'p_is_muted': shouldMute,
+      });
+      await _loadMicControls();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(shouldMute ? 'User microphone muted.' : 'User microphone unmuted.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Mic control failed: $error')));
+    }
   }
 
   Future<void> _loadRoomParticipants() async {
@@ -1397,6 +1463,16 @@ class _RoomPageState extends State<RoomPage> {
                   Text('💎 ${roomDiamondsReceived[occupantId]}',
                     maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF873E9B))),
+                if (isOccupied && (currentUserId == widget.hostId || isRoomAdmin) && occupantId != widget.hostId)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(width: 30, height: 28),
+                    padding: EdgeInsets.zero,
+                    tooltip: (micMutedUsers[occupantId] ?? false) ? 'Unmute user' : 'Mute user',
+                    onPressed: () => _setUserMic(occupantId, !(micMutedUsers[occupantId] ?? false)),
+                    icon: Icon((micMutedUsers[occupantId] ?? false) ? Icons.mic_off : Icons.mic, size: 18,
+                      color: (micMutedUsers[occupantId] ?? false) ? Colors.red : Colors.green),
+                  ),
               ]),
             );
           },
@@ -1556,9 +1632,9 @@ class _RoomPageState extends State<RoomPage> {
               tooltip: 'Emoji',
             ),
             IconButton(
-              onPressed: () => setState(() => muted = !muted),
-              icon: Icon(muted ? Icons.mic_off : Icons.mic, color: muted ? Colors.redAccent : Colors.white, size: 30),
-              tooltip: muted ? 'Unmute' : 'Mute',
+              onPressed: forceMuted ? null : () => setState(() => muted = !muted),
+              icon: Icon((muted || forceMuted) ? Icons.mic_off : Icons.mic, color: (muted || forceMuted) ? Colors.redAccent : Colors.white, size: 30),
+              tooltip: forceMuted ? 'Muted by Host/Admin' : muted ? 'Unmute' : 'Mute',
             ),
             IconButton(
               onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
