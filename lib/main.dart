@@ -516,19 +516,25 @@ class _RoomPageState extends State<RoomPage> {
 
   Future<void> _leaveRoom() async {
     if (changingSeat) return;
-    setState(() => changingSeat = true);
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+    setState(() {
+      changingSeat = true;
+      occupants.removeWhere((seat, occupantId) => occupantId == userId);
+    });
     try {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
-      if (userId != null) {
-        await Supabase.instance.client
-            .from('room_seats')
-            .delete()
-            .eq('room_id', widget.roomId)
-            .eq('user_id', userId);
-      }
+      await Supabase.instance.client
+          .from('room_seats')
+          .delete()
+          .eq('room_id', widget.roomId)
+          .eq('user_id', userId);
+      // Confirm the seat is gone before closing this room screen.
+      await _loadSeats();
       if (!mounted) return;
       Navigator.of(context).pop();
     } catch (error) {
+      if (!mounted) return;
+      await _loadSeats();
       if (!mounted) return;
       setState(() => changingSeat = false);
       ScaffoldMessenger.of(context).showSnackBar(
