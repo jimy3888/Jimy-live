@@ -1638,11 +1638,6 @@ class _RoomPageState extends State<RoomPage> {
         const SizedBox(height: 8),
         const Text('Tap an empty seat to sit down. Tap another empty seat to move; your previous seat will be released.',
           style: TextStyle(color: Colors.black54)),
-        const SizedBox(height: 16),
-        Wrap(spacing: 8, children: [
-          FilledButton.tonalIcon(onPressed: forceMuted ? null : () => setState(() => muted = !muted), icon: Icon((muted || forceMuted) ? Icons.mic_off : Icons.mic), label: Text(forceMuted ? 'Muted by Host/Admin' : muted ? 'Unmute' : 'Mute')),
-          FilledButton.tonalIcon(onPressed: () => setState(() => following = !following), icon: Icon(following ? Icons.favorite : Icons.favorite_border), label: Text(following ? 'Following' : 'Follow host')),
-        ]),
         if (currentUserId == widget.hostId) ...[
           const SizedBox(height: 12),
           OutlinedButton.icon(
