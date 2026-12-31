@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_gate.dart';
 
@@ -391,6 +392,16 @@ class _RoomPageState extends State<RoomPage> {
   bool showRoomGiftAnimation = false;
   double seatRadius = 29;
   Color roomThemeColor = const Color(0xFF6C3483);
+  String? roomThemeImageUrl;
+  bool uploadingRoomTheme = false;
+  static const List<String> roomThemePresets = [
+    'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=1200',
+    'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=1200',
+    'https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=1200',
+    'https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=1200',
+    'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=1200',
+    'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200',
+  ];
   bool backgroundMusicOn = false;
   bool roomSoundOff = false;
   bool showChatMessages = true;
@@ -403,6 +414,8 @@ class _RoomPageState extends State<RoomPage> {
     _loadRoomParticipants();
     _sendPresenceHeartbeat();
     presenceHeartbeatTimer = Timer.periodic(const Duration(seconds: 10), (_) => _sendPresenceHeartbeat());
+    _loadRoomTheme();
+    Supabase.instance.client.channel('room-theme-${widget.roomId}').onPostgresChanges(event: PostgresChangeEvent.update, schema: 'public', table: 'rooms', filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'id', value: widget.roomId), callback: (_) => _loadRoomTheme()).subscribe();
     _loadRoomPermission();
     _loadRoomAdmins();
     _loadPendingSeatRequests();
@@ -750,13 +763,85 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
+  Future<void> _loadRoomTheme() async {
+    try {
+      final row = await Supabase.instance.client.from('rooms').select('theme_image_url').eq('id', widget.roomId).maybeSingle();
+      if (!mounted) return;
+      setState(() => roomThemeImageUrl = row?['theme_image_url']?.toString());
+    } catch (_) {}
+  }
+
+  Future<void> _saveRoomTheme(String? imageUrl) async {
+    try {
+      await Supabase.instance.client.rpc('jimy_set_room_theme', params: {
+        'p_room_id': widget.roomId,
+        'p_image_url': imageUrl,
+      });
+      if (!mounted) return;
+      setState(() => roomThemeImageUrl = imageUrl);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room picture theme updated for everyone.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Theme update failed: $error')));
+    }
+  }
+
+  Future<void> _pickRoomThemeFromGallery() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1800);
+    if (picked == null) return;
+    setState(() => uploadingRoomTheme = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      final ext = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'jpg';
+      final path = '${widget.roomId}/${DateTime.now().millisecondsSinceEpoch}.$ext';
+      await Supabase.instance.client.storage.from('room-themes').uploadBinary(
+        path, bytes,
+        fileOptions: FileOptions(contentType: ext == 'png' ? 'image/png' : 'image/jpeg', upsert: true),
+      );
+      final url = Supabase.instance.client.storage.from('room-themes').getPublicUrl(path);
+      await _saveRoomTheme(url);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Picture upload failed: $error')));
+    } finally {
+      if (mounted) setState(() => uploadingRoomTheme = false);
+    }
+  }
+
+  Future<void> _chooseRoomThemePicture() async {
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, showDragHandle: true,
+      builder: (sheetContext) => SafeArea(child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Choose room picture', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          SizedBox(height: 190, child: GridView.builder(
+            itemCount: roomThemePresets.length, gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 8, mainAxisSpacing: 8),
+            itemBuilder: (context, index) => InkWell(
+              onTap: () { Navigator.pop(sheetContext); _saveRoomTheme(roomThemePresets[index]); },
+              child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(roomThemePresets[index], fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black12, child: Icon(Icons.image_not_supported)))),
+            ),
+          )),
+          const SizedBox(height: 10),
+          SizedBox(width: double.infinity, child: OutlinedButton.icon(
+            onPressed: uploadingRoomTheme ? null : () { Navigator.pop(sheetContext); _pickRoomThemeFromGallery(); },
+            icon: const Icon(Icons.photo_library), label: Text(uploadingRoomTheme ? 'Uploading...' : 'Upload from phone gallery'),
+          )),
+          if (roomThemeImageUrl != null) TextButton.icon(onPressed: () { Navigator.pop(sheetContext); _saveRoomTheme(null); }, icon: const Icon(Icons.format_color_fill), label: const Text('Remove picture')),
+        ]),
+      )),
+    );
+  }
+
   Future<void> _showRoomManagement() async {
     if (Supabase.instance.client.auth.currentUser?.id != widget.hostId && !isRoomAdmin) return;
     await showModalBottomSheet<void>(context: context, showDragHandle: true, builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Room Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 10), const Text('Seat size'),
       SegmentedButton<double>(segments: const [ButtonSegment(value: 23, label: Text('Small')), ButtonSegment(value: 29, label: Text('Normal')), ButtonSegment(value: 35, label: Text('Large'))], selected: {seatRadius}, onSelectionChanged: (v) { setState(() => seatRadius = v.first); setSheetState(() {}); }),
-      const Divider(), const Text('Room theme'),
-      Wrap(spacing: 10, children: [const Color(0xFF6C3483), const Color(0xFF1565C0), const Color(0xFF00897B), const Color(0xFFAD1457), const Color(0xFF37474F)].map((color) => InkWell(onTap: () { setState(() => roomThemeColor = color); setSheetState(() {}); }, child: CircleAvatar(radius: 17, backgroundColor: color, child: roomThemeColor == color ? const Icon(Icons.check, color: Colors.white, size: 18) : null))).toList()),
+      const Divider(), const Text('Room theme picture'),
+      OutlinedButton.icon(onPressed: _chooseRoomThemePicture, icon: const Icon(Icons.wallpaper), label: const Text('Choose picture theme')),
+      if (roomThemeImageUrl != null) const Text('Picture theme is active for all room members.', style: TextStyle(fontSize: 12, color: Colors.green)),
       SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Background music'), subtitle: const Text('Actual music playback needs audio integration'), value: backgroundMusicOn, onChanged: (v) { setState(() => backgroundMusicOn = v); setSheetState(() {}); }),
       SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Turn off room sound'), value: roomSoundOff, onChanged: (v) { setState(() { roomSoundOff = v; muted = v; }); setSheetState(() {}); }),
       SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show room messages'), value: showChatMessages, onChanged: (v) { setState(() => showChatMessages = v); setSheetState(() {}); }),
@@ -1370,7 +1455,7 @@ class _RoomPageState extends State<RoomPage> {
           ListView(padding: const EdgeInsets.all(16), children: [
         Container(
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: roomThemeColor, borderRadius: BorderRadius.circular(18)),
+          decoration: BoxDecoration(color: roomThemeColor, image: roomThemeImageUrl == null ? null : DecorationImage(image: NetworkImage(roomThemeImageUrl!), fit: BoxFit.cover, onError: (_, __) {}), borderRadius: BorderRadius.circular(18)),
           child: Column(children: [
             const Icon(Icons.graphic_eq, color: Colors.white, size: 44),
             const SizedBox(height: 8),
