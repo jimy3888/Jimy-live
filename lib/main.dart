@@ -410,6 +410,29 @@ class _RoomPageState extends State<RoomPage> {
     super.dispose();
   }
 
+  Future<void> _leaveRoom() async {
+    if (changingSeat) return;
+    setState(() => changingSeat = true);
+    try {
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      if (userId != null) {
+        await Supabase.instance.client
+            .from('room_seats')
+            .delete()
+            .eq('room_id', widget.roomId)
+            .eq('user_id', userId);
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => changingSeat = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not leave room: $error')),
+      );
+    }
+  }
+
   Future<void> _loadMessages() async {
     try {
       final rows = await Supabase.instance.client
@@ -618,7 +641,16 @@ class _RoomPageState extends State<RoomPage> {
     final currentUserId = Supabase.instance.client.auth.currentUser?.id;
     final occupiedCount = occupants.length;
     return Scaffold(
-      appBar: AppBar(title: const Text('Voice room')),
+      appBar: AppBar(
+        title: const Text('Voice room'),
+        actions: [
+          TextButton.icon(
+            onPressed: changingSeat ? null : _leaveRoom,
+            icon: const Icon(Icons.exit_to_app),
+            label: const Text('Exit Room'),
+          ),
+        ],
+      ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Container(
           padding: const EdgeInsets.all(18),
