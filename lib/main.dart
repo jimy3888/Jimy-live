@@ -642,6 +642,52 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
+  void _showRoomGiftPanel() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Send a Gift', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: _roomGiftOption(sheetContext, '🌹', 'Rose', 10)),
+              Expanded(child: _roomGiftOption(sheetContext, '❤️', 'Heart', 50)),
+              Expanded(child: _roomGiftOption(sheetContext, '💎', 'Diamond', 100)),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _roomGiftOption(BuildContext sheetContext, String emoji, String name, int price) {
+    return InkWell(
+      onTap: () {
+        Navigator.pop(sheetContext);
+        widget.onGift(price);
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(children: [
+          Text(emoji, style: const TextStyle(fontSize: 34)),
+          const SizedBox(height: 5),
+          Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text('$price coins', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+        ]),
+      ),
+    );
+  }
+
+  void _addChatEmoji() {
+    final text = chatController.text;
+    chatController.text = '$text🙂';
+    chatController.selection = TextSelection.collapsed(offset: chatController.text.length);
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentUserId = Supabase.instance.client.auth.currentUser?.id;
@@ -784,40 +830,67 @@ class _RoomPageState extends State<RoomPage> {
                   },
                 ),
         ),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(
-            child: TextField(
-              controller: chatController,
-              minLines: 1,
-              maxLines: 3,
-              maxLength: 500,
-              decoration: const InputDecoration(
-                hintText: 'Type a message...',
-                border: OutlineInputBorder(),
-                counterText: '',
-                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              onSubmitted: (_) => _sendMessage(),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            onPressed: sendingMessage ? null : _sendMessage,
-            icon: sendingMessage
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.send),
-            tooltip: 'Send message',
-          ),
-        ]),
         const SizedBox(height: 18),
-        const Text('Send a gift (demo coins)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        Wrap(spacing: 8, children: [
-          OutlinedButton(onPressed: () => widget.onGift(10), child: const Text('🌹 Rose · 10')),
-          OutlinedButton(onPressed: () => widget.onGift(50), child: const Text('❤️ Heart · 50')),
-          OutlinedButton(onPressed: () => widget.onGift(100), child: const Text('💎 Diamond · 100')),
-        ]),
       ]),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF075B46),
+            border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.18))),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: TextField(
+                  controller: chatController,
+                  style: const TextStyle(color: Colors.white),
+                  minLines: 1,
+                  maxLines: 1,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                    hintText: 'Say Hi',
+                    hintStyle: TextStyle(color: Colors.white70, fontSize: 17),
+                    border: InputBorder.none,
+                    counterText: '',
+                    contentPadding: EdgeInsets.only(bottom: 10),
+                  ),
+                  onSubmitted: (_) => _sendMessage(),
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: _addChatEmoji,
+              icon: const Icon(Icons.sentiment_satisfied_alt, color: Colors.white, size: 30),
+              tooltip: 'Emoji',
+            ),
+            IconButton(
+              onPressed: () => setState(() => muted = !muted),
+              icon: Icon(muted ? Icons.mic_off : Icons.mic, color: muted ? Colors.redAccent : Colors.white, size: 30),
+              tooltip: muted ? 'Unmute' : 'Mute',
+            ),
+            IconButton(
+              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Games are coming soon!')),
+              ),
+              icon: const Icon(Icons.sports_esports, color: Colors.white, size: 30),
+              tooltip: 'Games',
+            ),
+            IconButton(
+              onPressed: _showRoomGiftPanel,
+              icon: const Icon(Icons.card_giftcard, color: Colors.white, size: 32),
+              tooltip: 'Gifts',
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }
