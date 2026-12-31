@@ -882,26 +882,126 @@ class _RoomPageState extends State<RoomPage> {
 
   Future<void> _showRoomManagement() async {
     if (Supabase.instance.client.auth.currentUser?.id != widget.hostId && !isRoomAdmin) return;
-    await showModalBottomSheet<void>(context: context, showDragHandle: true, builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Room Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 10),
-      if (Supabase.instance.client.auth.currentUser?.id == widget.hostId) ...[
-        const Text('Seats Quantity'),
-        DropdownButtonFormField<int>(
-          value: currentCapacity,
-          decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Total seats (Host included)'),
-          items: [10, 12, 17, 20].map((count) => DropdownMenuItem(value: count, child: Text('$count Seats'))).toList(),
-          onChanged: (value) async { if (value != null) { await _changeRoomCapacity(value); if (mounted) setSheetState(() {}); } },
-        ),
-      ],
-      const Divider(), const Text('Room theme picture'),
-      OutlinedButton.icon(onPressed: Supabase.instance.client.auth.currentUser?.id == widget.hostId ? _chooseRoomThemePicture : null, icon: const Icon(Icons.wallpaper), label: const Text('Choose picture theme')),
-      if (roomThemeImageUrl != null) const Text('Picture theme is active for all room members.', style: TextStyle(fontSize: 12, color: Colors.green)),
-      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Background music'), subtitle: const Text('Actual music playback needs audio integration'), value: backgroundMusicOn, onChanged: (v) { setState(() => backgroundMusicOn = v); setSheetState(() {}); }),
-      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Turn off room sound'), value: roomSoundOff, onChanged: (v) { setState(() { roomSoundOff = v; muted = v; }); setSheetState(() {}); }),
-      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show room messages'), value: showChatMessages, onChanged: (v) { setState(() => showChatMessages = v); setSheetState(() {}); }),
-      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.pending_actions), title: const Text('Pending Seat Requests'), subtitle: Text('${pendingSeatRequests.length} requests waiting'), onTap: () { Navigator.pop(sheetContext); _showPendingSeatRequests(); }),
-      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.badge_outlined), title: const Text('ID Message'), subtitle: const Text('Private ID messaging needs a secure inbox backend.'), onTap: () { Navigator.pop(sheetContext); _showIdMessageInfo(); }),
-    ])))));
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Widget optionButton({
+            required IconData icon,
+            required String label,
+            required VoidCallback onTap,
+            bool active = false,
+          }) {
+            return InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+                decoration: BoxDecoration(
+                  color: active ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: active ? Theme.of(context).colorScheme.primary : Colors.transparent),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 25),
+                    const SizedBox(height: 7),
+                    Text(label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final isHost = Supabase.instance.client.auth.currentUser?.id == widget.hostId;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Room Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 14),
+                    GridView.count(
+                      crossAxisCount: MediaQuery.of(context).size.width >= 520 ? 4 : 3,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 1.12,
+                      children: [
+                        if (isHost)
+                          optionButton(
+                            icon: Icons.event_seat,
+                            label: 'Seats Quantity',
+                            onTap: () async {
+                              final selected = await showDialog<int>(
+                                context: context,
+                                builder: (dialogContext) => AlertDialog(
+                                  title: const Text('Total seats (Host included)'),
+                                  content: DropdownButtonFormField<int>(
+                                    value: currentCapacity,
+                                    items: [10, 12, 17, 20].map((count) => DropdownMenuItem(value: count, child: Text('$count Seats'))).toList(),
+                                    onChanged: (value) => Navigator.pop(dialogContext, value),
+                                  ),
+                                  actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel'))],
+                                ),
+                              );
+                              if (selected != null) {
+                                await _changeRoomCapacity(selected);
+                                if (mounted) setSheetState(() {});
+                              }
+                            },
+                          ),
+                        optionButton(
+                          icon: Icons.wallpaper,
+                          label: 'Room Theme',
+                          onTap: isHost ? () { Navigator.pop(sheetContext); _chooseRoomThemePicture(); } : () {},
+                          active: roomThemeImageUrl != null,
+                        ),
+                        optionButton(
+                          icon: backgroundMusicOn ? Icons.music_note : Icons.music_off,
+                          label: backgroundMusicOn ? 'Music On' : 'Background Music',
+                          onTap: () { setState(() => backgroundMusicOn = !backgroundMusicOn); setSheetState(() {}); },
+                          active: backgroundMusicOn,
+                        ),
+                        optionButton(
+                          icon: roomSoundOff ? Icons.volume_off : Icons.volume_up,
+                          label: roomSoundOff ? 'Room Sound Off' : 'Room Sound On',
+                          onTap: () { setState(() { roomSoundOff = !roomSoundOff; muted = roomSoundOff; }); setSheetState(() {}); },
+                          active: roomSoundOff,
+                        ),
+                        optionButton(
+                          icon: showChatMessages ? Icons.chat : Icons.chat_off,
+                          label: showChatMessages ? 'Hide Messages' : 'Show Messages',
+                          onTap: () { setState(() => showChatMessages = !showChatMessages); setSheetState(() {}); },
+                          active: showChatMessages,
+                        ),
+                        optionButton(
+                          icon: Icons.pending_actions,
+                          label: 'Seat Requests (${pendingSeatRequests.length})',
+                          onTap: () { Navigator.pop(sheetContext); _showPendingSeatRequests(); },
+                        ),
+                        optionButton(
+                          icon: Icons.badge_outlined,
+                          label: 'ID Message',
+                          onTap: () { Navigator.pop(sheetContext); _showIdMessageInfo(); },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
   Future<void> _showIdMessageInfo() async {
     final idController = TextEditingController();
