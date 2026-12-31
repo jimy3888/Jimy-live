@@ -766,10 +766,10 @@ class _RoomPageState extends State<RoomPage> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Text((gift['emoji'] ?? '🎁').toString(), style: const TextStyle(fontSize: 34)),
-                                  const SizedBox(height: 5),
-                                  Text((gift['name'] ?? 'Gift').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                                   const SizedBox(height: 4),
-                                  Text('$price coins', style: const TextStyle(fontSize: 11)),
+                                  Text('$price coins', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF873E9B))),
+                                  const SizedBox(height: 4),
+                                  Text((gift['name'] ?? 'Gift').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                                   if (lucky) const Text('Lucky', style: TextStyle(fontSize: 10, color: Color(0xFF873E9B))),
                                 ],
                               ),
