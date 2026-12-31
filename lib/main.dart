@@ -359,6 +359,7 @@ class _RoomPageState extends State<RoomPage> {
   Set<String> roomAdminIds = {};
   Map<int, String> occupants = {};
   Map<String, int> roomDiamondsReceived = {};
+  int totalRoomGiftCoins = 0;
   RealtimeChannel? seatChannel;
   RealtimeChannel? chatChannel;
   final chatController = TextEditingController();
@@ -635,6 +636,16 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
+  Future<void> _loadRoomGiftCoins() async {
+    try {
+      final rows = await Supabase.instance.client.from('gift_transactions').select('coins_spent').eq('room_id', widget.roomId);
+      if (!mounted) return;
+      var total = 0;
+      for (final row in rows) { total += (row['coins_spent'] as num?)?.toInt() ?? 0; }
+      setState(() => totalRoomGiftCoins = total);
+    } catch (_) {}
+  }
+
   Future<void> _loadRoomDiamonds() async {
     try {
       final rows = await Supabase.instance.client
@@ -902,6 +913,7 @@ class _RoomPageState extends State<RoomPage> {
     }
     if (!mounted) return;
     await _loadRoomDiamonds();
+    await _loadRoomGiftCoins();
     roomGiftAnimationTimer?.cancel();
     setState(() {
       latestRoomGift = {
@@ -938,12 +950,10 @@ class _RoomPageState extends State<RoomPage> {
             ),
             const SizedBox(width: 9),
             Expanded(
-              child: Text(
-                widget.roomName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                Text('🪙 $totalRoomGiftCoins total gifting coins', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w600)),
+              ]),
             ),
           ],
         ),
