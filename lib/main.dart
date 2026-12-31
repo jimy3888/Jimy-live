@@ -361,6 +361,7 @@ class _RoomPageState extends State<RoomPage> {
   bool loadingRoomAdmins = false;
   Set<String> roomAdminIds = {};
   Map<int, String> occupants = {};
+  List<Map<String, dynamic>> pendingSeatRequests = [];
   List<String> onlineRoomUsers = [];
   RealtimeChannel? presenceChannel;
   Map<String, int> roomDiamondsReceived = {};
@@ -401,6 +402,7 @@ class _RoomPageState extends State<RoomPage> {
     presenceHeartbeatTimer = Timer.periodic(const Duration(seconds: 10), (_) => _sendPresenceHeartbeat());
     _loadRoomPermission();
     _loadRoomAdmins();
+    _loadPendingSeatRequests();
     _loadMessages();
     chatChannel = Supabase.instance.client
         .channel('room-chat-${widget.roomId}')
@@ -484,6 +486,7 @@ class _RoomPageState extends State<RoomPage> {
       if (mounted && !loadingSeats && !changingSeat) {
         _loadSeats();
         _loadRoomParticipants();
+        if (Supabase.instance.client.auth.currentUser?.id == widget.hostId || isRoomAdmin) _loadPendingSeatRequests();
       }
     });
   }
@@ -691,6 +694,7 @@ class _RoomPageState extends State<RoomPage> {
       SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Background music'), subtitle: const Text('Actual music playback needs audio integration'), value: backgroundMusicOn, onChanged: (v) { setState(() => backgroundMusicOn = v); setSheetState(() {}); }),
       SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Turn off room sound'), value: roomSoundOff, onChanged: (v) { setState(() { roomSoundOff = v; muted = v; }); setSheetState(() {}); }),
       SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show room messages'), value: showChatMessages, onChanged: (v) { setState(() => showChatMessages = v); setSheetState(() {}); }),
+      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.pending_actions), title: const Text('Pending Seat Requests'), subtitle: Text('${pendingSeatRequests.length} requests waiting'), onTap: () { Navigator.pop(sheetContext); _showPendingSeatRequests(); }),
       ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.badge_outlined), title: const Text('ID Message'), subtitle: const Text('Private ID messaging needs a secure inbox backend.'), onTap: () { Navigator.pop(sheetContext); _showIdMessageInfo(); }),
     ])))));
   }
@@ -823,9 +827,120 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
+  Future<void> _loadPendingSeatRequests() async {
+    if (Supabase.instance.client.auth.currentUser?.id != widget.hostId && !isRoomAdmin) return;
+    try {
+      final rows = await Supabase.instance.client
+          .from('room_seat_requests')
+          .select('id, user_id, seat_number, created_at')
+          .eq('room_id', widget.roomId)
+          .eq('status', 'pending')
+          .order('created_at');
+      if (!mounted) return;
+      setState(() => pendingSeatRequests = List<Map<String, dynamic>>.from(rows));
+    } catch (_) {}
+  }
+
+  Future<void> _applyForSeat(int seatNumber) async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    if (seatNumber == 1 && user.id != widget.hostId && !isRoomAdmin) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Seat 1 is reserved for Host or Room Admin.')));
+      return;
+    }
+    if (occupants.containsKey(seatNumber)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This seat is occupied.')));
+      return;
+    }
+    try {
+      await Supabase.instance.client.rpc('jimy_apply_for_seat', params: {
+        'p_room_id': widget.roomId,
+        'p_seat_number': seatNumber,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Seat $seatNumber request sent. Please wait for approval.')));
+      await _loadPendingSeatRequests();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Seat request failed: $error')));
+    }
+  }
+
+  Future<void> _reviewSeatRequest(String requestId, bool approve) async {
+    try {
+      await Supabase.instance.client.rpc('jimy_review_seat_request', params: {
+        'p_request_id': requestId,
+        'p_approve': approve,
+      });
+      await _loadPendingSeatRequests();
+      await _loadSeats();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(approve ? 'Seat request approved.' : 'Seat request rejected.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not review request: $error')));
+    }
+  }
+
+  Future<void> _showPendingSeatRequests() async {
+    await _loadPendingSeatRequests();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Pending Seat Requests'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: pendingSeatRequests.isEmpty
+                ? const Text('No pending requests.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: pendingSeatRequests.map((request) {
+                      final userId = request['user_id'].toString();
+                      final seat = request['seat_number'];
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('User ${userId.substring(0, userId.length > 8 ? 8 : userId.length)}'),
+                        subtitle: Text('Seat $seat'),
+                        trailing: Wrap(
+                          spacing: 0,
+                          children: [
+                            IconButton(
+                              tooltip: 'Accept',
+                              icon: const Icon(Icons.check_circle, color: Colors.green),
+                              onPressed: () async {
+                                await _reviewSeatRequest(request['id'].toString(), true);
+                                if (mounted) setDialogState(() {});
+                              },
+                            ),
+                            IconButton(
+                              tooltip: 'Reject',
+                              icon: const Icon(Icons.cancel, color: Colors.red),
+                              onPressed: () async {
+                                await _reviewSeatRequest(request['id'].toString(), false);
+                                if (mounted) setDialogState(() {});
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+        ),
+      ),
+    );
+  }
+
   Future<void> _takeSeat(int seatNumber) async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) return;
+    if (user.id != widget.hostId && !isRoomAdmin) {
+      await _applyForSeat(seatNumber);
+      return;
+    }
     if (seatNumber == 1 && user.id != widget.hostId && !isRoomAdmin) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Only the host or a room admin can select Seat 1.')),
