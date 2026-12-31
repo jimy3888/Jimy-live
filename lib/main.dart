@@ -37,18 +37,47 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int tab = 0;
-  int coins = 500;
+  int coins = 0;
+  int diamonds = 0;
   int totalGiftCoins = 0;
+  bool walletLoading = true;
   String displayName = 'JIMY LIVE Member';
   int roomCapacity = 20;
 
-  void spendGift(int amount) {
-    if (coins < amount) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Not enough demo coins.')));
-      return;
+  @override
+  void initState() {
+    super.initState();
+    _loadWallet();
+  }
+
+  Future<void> _loadWallet() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final row = await Supabase.instance.client
+          .from('wallets')
+          .select('coins, diamonds')
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (!mounted) return;
+      setState(() {
+        coins = (row?['coins'] as num?)?.toInt() ?? 0;
+        diamonds = (row?['diamonds'] as num?)?.toInt() ?? 0;
+        walletLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => walletLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Wallet could not be loaded. Check your connection and wallet access.')),
+      );
     }
-    setState(() { coins -= amount; totalGiftCoins += amount; });
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gift sent! $amount demo coins used.')));
+  }
+
+  void spendGift(int amount) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Live gift sending is not enabled yet. A room receiver must be connected first.')),
+    );
   }
 
   @override
@@ -60,7 +89,7 @@ class _MainScreenState extends State<MainScreen> {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoomPage(capacity: capacity, onGift: spendGift)));
       }),
       GiftsPage(coins: coins, onGift: spendGift),
-      WalletPage(coins: coins, onGift: spendGift),
+      WalletPage(coins: coins, diamonds: diamonds, loading: walletLoading, onRefresh: _loadWallet, onGift: spendGift),
       ProfilePage(name: displayName, gifts: totalGiftCoins, onEdit: _editProfile, onLogout: () async { await Supabase.instance.client.auth.signOut(); }, onAdmin: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
       }, onAgency: () {
@@ -72,7 +101,7 @@ class _MainScreenState extends State<MainScreen> {
         title: const Text('JIMY LIVE', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [Padding(
           padding: const EdgeInsets.only(right: 14),
-          child: Chip(avatar: const Icon(Icons.monetization_on, color: Colors.amber), label: Text('$coins')),
+          child: Chip(avatar: const Icon(Icons.monetization_on, color: Colors.amber), label: Text(walletLoading ? '...' : '$coins')),
         )],
       ),
       body: pages[tab],
@@ -135,7 +164,7 @@ class HomePage extends StatelessWidget {
     const Text('Quick actions', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
     Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.mic)), title: const Text('Explore voice rooms'), subtitle: const Text('Choose 10, 12, 17 or 20 seats'), trailing: const Icon(Icons.chevron_right), onTap: onRooms)),
     Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.call)), title: const Text('Private voice call'), subtitle: const Text('Open private call preview'), trailing: const Icon(Icons.chevron_right), onTap: onPrivateCall)),
-    Card(child: ListTile(leading: const Icon(Icons.monetization_on, color: Colors.amber), title: const Text('Demo wallet'), subtitle: Text('$coins demo coins'))),
+    Card(child: ListTile(leading: const Icon(Icons.monetization_on, color: Colors.amber), title: const Text('Wallet balance'), subtitle: Text(walletLoading ? 'Loading wallet...' : '$coins coins · $diamonds diamonds'))),
     const Padding(padding: EdgeInsets.only(top: 16), child: Text('Preview build: voice, payments and withdrawals are not connected to live services yet.', style: TextStyle(color: Colors.black54))),
   ]);
 }
@@ -278,24 +307,30 @@ class _GiftsPageState extends State<GiftsPage> {
 }
 
 class WalletPage extends StatelessWidget {
-  const WalletPage({super.key, required this.coins, required this.onGift});
+  const WalletPage({super.key, required this.coins, required this.diamonds, required this.loading, required this.onRefresh, required this.onGift});
   final int coins;
+  final int diamonds;
+  final bool loading;
+  final Future<void> Function() onRefresh;
   final ValueChanged<int> onGift;
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
     Card(child: Padding(padding: const EdgeInsets.all(24), child: Column(children: [
-      const Icon(Icons.monetization_on, size: 48, color: Colors.amber),
+      const Icon(Icons.account_balance_wallet, size: 48, color: Colors.amber),
       const SizedBox(height: 8),
-      const Text('Demo coin balance'),
-      Text('$coins', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+      const Text('Live wallet balance'),
+      Text(loading ? 'Loading...' : '$coins coins', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
+      Text('$diamonds diamonds', style: const TextStyle(fontSize: 18)),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(onPressed: loading ? null : onRefresh, icon: const Icon(Icons.refresh), label: const Text('Refresh balance')),
     ]))),
     const SizedBox(height: 12),
-    const Text('Gift catalogue', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+    const Text('Gift catalogue preview', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
     _GiftTile(emoji: '🌹', title: 'Rose', price: 10, onSend: onGift),
     _GiftTile(emoji: '❤️', title: 'Heart', price: 50, onSend: onGift),
     _GiftTile(emoji: '💎', title: 'Diamond', price: 100, onSend: onGift),
     const SizedBox(height: 12),
-    const Text('Buy coins and cash withdrawals will be enabled only after secure payment and backend setup.', style: TextStyle(color: Colors.black54)),
+    const Text('Wallet balances are loaded from Supabase. Gift sending, coin purchases and withdrawals are not connected yet.', style: TextStyle(color: Colors.black54)),
   ]);
 }
 
