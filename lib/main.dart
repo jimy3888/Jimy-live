@@ -1400,13 +1400,13 @@ class _RoomPageState extends State<RoomPage> {
         return;
       }
       const groups = ['Events', 'Gift', 'Lucky', 'Lucky Draw', 'CP', 'Friend', 'Country', 'Celebrity'];
+      String selectedGroup = 'Gift';
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
         builder: (sheetContext) => StatefulBuilder(
           builder: (context, setSheetState) {
-            String selectedGroup = 'Gift';
             final filteredGifts = gifts.where((gift) {
               final group = (gift['gift_group'] ?? (gift['is_lucky'] == true ? 'Lucky' : 'Gift')).toString();
               return group == selectedGroup;
