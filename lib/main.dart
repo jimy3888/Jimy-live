@@ -677,7 +677,7 @@ class _RoomPageState extends State<RoomPage> {
         const SizedBox(height: 16),
         Row(children: [
           const Expanded(child: Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-          Text(seatRealtimeStatus, style: const TextStyle(fontSize: 10, color: Colors.white70)),
+          Text('Realtime: $seatRealtimeStatus', style: const TextStyle(fontSize: 12, color: Colors.black, fontWeight: FontWeight.bold)),
           if (loadingSeats || changingSeat)
             const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
           IconButton(onPressed: _loadSeats, icon: const Icon(Icons.refresh), tooltip: 'Refresh seats'),
