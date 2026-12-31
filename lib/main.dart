@@ -362,6 +362,7 @@ class _RoomPageState extends State<RoomPage> {
   bool loadingRoomAdmins = false;
   Set<String> roomAdminIds = {};
   Map<int, String> occupants = {};
+  Set<int> lockedSeats = {};
   List<Map<String, dynamic>> pendingSeatRequests = [];
   List<String> onlineRoomUsers = [];
   RealtimeChannel? presenceChannel;
@@ -981,6 +982,10 @@ class _RoomPageState extends State<RoomPage> {
           .from('room_seats')
           .select('user_id, seat_number')
           .eq('room_id', widget.roomId);
+      final lockRows = await Supabase.instance.client
+          .from('room_seat_locks')
+          .select('seat_number')
+          .eq('room_id', widget.roomId);
       final roomRow = await Supabase.instance.client.from('rooms').select('capacity').eq('id', widget.roomId).maybeSingle();
       if (!mounted) return;
       final latestCapacity = (roomRow?['capacity'] as num?)?.toInt() ?? currentCapacity;
@@ -989,8 +994,10 @@ class _RoomPageState extends State<RoomPage> {
         final number = (row['seat_number'] as num).toInt();
         next[number] = row['user_id'].toString();
       }
+      final nextLocked = lockRows.map((row) => (row['seat_number'] as num).toInt()).toSet();
       setState(() {
         occupants = next;
+        lockedSeats = nextLocked;
         currentCapacity = [10, 12, 17, 20].contains(latestCapacity) ? latestCapacity : currentCapacity;
         loadingSeats = false;
       });
@@ -1141,9 +1148,60 @@ class _RoomPageState extends State<RoomPage> {
     );
   }
 
+  Future<void> _setSeatLock(int seatNumber, bool locked) async {
+    if (Supabase.instance.client.auth.currentUser?.id != widget.hostId && !isRoomAdmin) return;
+    try {
+      await Supabase.instance.client.rpc('jimy_set_seat_lock', params: {
+        'p_room_id': widget.roomId,
+        'p_seat_number': seatNumber,
+        'p_locked': locked,
+      });
+      await _loadSeats();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(locked ? 'Seat $seatNumber locked.' : 'Seat $seatNumber unlocked.'),
+      ));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Seat lock update failed: $error')));
+    }
+  }
+
+  Future<void> _freeRoomSeat(int seatNumber) async {
+    if (Supabase.instance.client.auth.currentUser?.id != widget.hostId && !isRoomAdmin) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Free Seat $seatNumber?'),
+        content: const Text('This will remove the current user from this seat.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Free Seat')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await Supabase.instance.client.rpc('jimy_free_room_seat', params: {
+        'p_room_id': widget.roomId,
+        'p_seat_number': seatNumber,
+      });
+      await _loadSeats();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Seat $seatNumber is now free.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not free seat: $error')));
+    }
+  }
+
   Future<void> _takeSeat(int seatNumber) async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) return;
+    if (lockedSeats.contains(seatNumber)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This seat is locked by the host or room admin.')));
+      return;
+    }
     if (user.id != widget.hostId && !isRoomAdmin) {
       await _applyForSeat(seatNumber);
       return;
@@ -1552,6 +1610,8 @@ class _RoomPageState extends State<RoomPage> {
             final occupantId = occupants[seatNumber];
             final isMine = occupantId != null && occupantId == currentUserId;
             final isOccupied = occupantId != null;
+            final isLocked = lockedSeats.contains(seatNumber);
+            final canManageSeats = currentUserId == widget.hostId || isRoomAdmin;
             final label = isMine
                 ? 'You'
                 : isOccupied
@@ -1559,7 +1619,7 @@ class _RoomPageState extends State<RoomPage> {
                     : isHostSeat
                         ? 'Seat 1'
                         : 'Seat $seatNumber';
-            final canSelectSeat = !isOccupied || isMine;
+            final canSelectSeat = (!isOccupied || isMine) && !isLocked;
             final canSelectHostSeat = !isHostSeat || currentUserId == widget.hostId || isRoomAdmin;
             return InkWell(
               borderRadius: BorderRadius.circular(40),
@@ -1571,17 +1631,19 @@ class _RoomPageState extends State<RoomPage> {
                   children: [
                     CircleAvatar(
                       radius: 29,
-                      backgroundColor: isHostSeat
-                          ? const Color(0xFF8E44AD)
-                          : isMine
+                      backgroundColor: isLocked
+                          ? Colors.blueGrey
+                          : isHostSeat
+                              ? const Color(0xFF8E44AD)
+                              : isMine
                               ? Colors.green
                               : isOccupied
                                   ? Colors.orange
                                   : Colors.black12,
                       child: Icon(
-                        isHostSeat ? Icons.star : isMine ? Icons.person : isOccupied ? Icons.person : Icons.add,
+                        isLocked ? Icons.lock : isHostSeat ? Icons.star : isMine ? Icons.person : isOccupied ? Icons.person : Icons.add,
                         size: 27,
-                        color: isOccupied || isHostSeat ? Colors.white : Colors.black45,
+                        color: isOccupied || isHostSeat || isLocked ? Colors.white : Colors.black45,
                       ),
                     ),
                     if (occupantId != null && activeSeatEmojis.containsKey(occupantId))
@@ -1620,6 +1682,31 @@ class _RoomPageState extends State<RoomPage> {
                     onPressed: () => _setUserMic(occupantId!, !(micMutedUsers[occupantId] ?? false)),
                     icon: Icon((micMutedUsers[occupantId] ?? false) ? Icons.mic_off : Icons.mic, size: 18,
                       color: (micMutedUsers[occupantId] ?? false) ? Colors.red : Colors.green),
+                  ),
+                if (!isHostSeat && canManageSeats)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 0,
+                    children: [
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(width: 30, height: 26),
+                        padding: EdgeInsets.zero,
+                        tooltip: isLocked ? 'Unlock seat' : 'Lock seat',
+                        onPressed: isOccupied ? null : () => _setSeatLock(seatNumber, !isLocked),
+                        icon: Icon(isLocked ? Icons.lock_open : Icons.lock_outline, size: 17,
+                          color: isLocked ? Colors.orange : Colors.blueGrey),
+                      ),
+                      if (isOccupied && occupantId != widget.hostId)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(width: 30, height: 26),
+                          padding: EdgeInsets.zero,
+                          tooltip: 'Free seat',
+                          onPressed: () => _freeRoomSeat(seatNumber),
+                          icon: const Icon(Icons.person_remove_alt_1, size: 17, color: Colors.red),
+                        ),
+                    ],
                   ),
               ]),
             );
