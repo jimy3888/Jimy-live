@@ -560,6 +560,12 @@ class _RoomPageState extends State<RoomPage> {
           .delete()
           .eq('room_id', widget.roomId)
           .eq('user_id', userId);
+      // Remove the user from the online viewer list immediately too.
+      await Supabase.instance.client
+          .from('room_presence')
+          .delete()
+          .eq('room_id', widget.roomId)
+          .eq('user_id', userId);
       // Confirm the seat is gone before closing this room screen.
       await _loadSeats();
       if (!mounted) return;
