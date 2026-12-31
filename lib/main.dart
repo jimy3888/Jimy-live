@@ -110,9 +110,15 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     final pages = [
       HomePage(coins: coins, diamonds: diamonds, walletLoading: walletLoading, onRooms: () => setState(() => tab = 1), onPrivateCall: () => _privateCall(context)),
-      RoomsPage(onJoin: (capacity) {
+      RoomsPage(onJoin: (room) {
+        final capacity = (room['capacity'] as num?)?.toInt() ?? 10;
         setState(() => roomCapacity = capacity);
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoomPage(capacity: capacity, onGift: spendGift)));
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoomPage(
+          roomId: room['id'].toString(),
+          hostId: room['host_id'].toString(),
+          capacity: capacity,
+          onGift: spendGift,
+        )));
       }),
       GiftsPage(coins: coins, onGift: spendGift),
       WalletPage(coins: coins, diamonds: diamonds, loading: walletLoading, onRefresh: _loadWallet, onGift: spendGift),
@@ -201,7 +207,7 @@ class HomePage extends StatelessWidget {
 
 class RoomsPage extends StatefulWidget {
   const RoomsPage({super.key, required this.onJoin});
-  final ValueChanged<int> onJoin;
+  final ValueChanged<Map<String, dynamic>> onJoin;
   @override
   State<RoomsPage> createState() => _RoomsPageState();
 }
@@ -280,18 +286,18 @@ class _RoomsPageState extends State<RoomsPage> {
     if (selected == null) return;
     setState(() => creating = true);
     try {
-      await Supabase.instance.client.from('rooms').insert({
+      final createdRoom = await Supabase.instance.client.from('rooms').insert({
         'host_id': user.id,
         'room_name': nameController.text.trim(),
         'capacity': selected,
         'is_live': true,
-      });
+      }).select('id, host_id, room_name, capacity, is_live, created_at').single();
       await _loadRooms();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Room created successfully!')),
       );
-      widget.onJoin(selected);
+      widget.onJoin(Map<String, dynamic>.from(createdRoom));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -322,7 +328,7 @@ class _RoomsPageState extends State<RoomsPage> {
         leading: const CircleAvatar(child: Icon(Icons.graphic_eq)),
         title: Text((room['room_name'] ?? 'Voice room').toString()),
         subtitle: Text('$capacity total seats · Host + up to ${capacity - 1} speakers'),
-        trailing: FilledButton(onPressed: () => widget.onJoin(capacity), child: const Text('Open')),
+        trailing: FilledButton(onPressed: () => widget.onJoin(room), child: const Text('Open')),
       ));
     }),
     const SizedBox(height: 10),
@@ -331,7 +337,9 @@ class _RoomsPageState extends State<RoomsPage> {
 }
 
 class RoomPage extends StatefulWidget {
-  const RoomPage({super.key, required this.capacity, required this.onGift});
+  const RoomPage({super.key, required this.roomId, required this.hostId, required this.capacity, required this.onGift});
+  final String roomId;
+  final String hostId;
   final int capacity;
   final ValueChanged<int> onGift;
   @override
@@ -341,72 +349,195 @@ class RoomPage extends StatefulWidget {
 class _RoomPageState extends State<RoomPage> {
   bool muted = false;
   bool following = false;
+  bool loadingSeats = true;
+  bool changingSeat = false;
+  Map<int, String> occupants = {};
+  RealtimeChannel? seatChannel;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Voice room')),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: const Color(0xFF6C3483), borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          const Icon(Icons.graphic_eq, color: Colors.white, size: 44),
-          const SizedBox(height: 8),
-          const Text('JIMY LIVE Lounge', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-          Text('1 / ${widget.capacity} seats occupied', style: const TextStyle(color: Colors.white70)),
-        ]),
-      ),
-      const SizedBox(height: 16),
-      const Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 12),
-      GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: widget.capacity,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 5,
-          mainAxisSpacing: 14,
-          crossAxisSpacing: 8,
-          childAspectRatio: 0.82,
+  void initState() {
+    super.initState();
+    _loadSeats();
+    seatChannel = Supabase.instance.client
+        .channel('room-seats-${widget.roomId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'room_seats',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'room_id',
+            value: widget.roomId,
+          ),
+          callback: (_) => _loadSeats(),
+        )
+        .subscribe();
+  }
+
+  @override
+  void dispose() {
+    if (seatChannel != null) {
+      Supabase.instance.client.removeChannel(seatChannel!);
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadSeats() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('room_seats')
+          .select('user_id, seat_number')
+          .eq('room_id', widget.roomId);
+      if (!mounted) return;
+      final next = <int, String>{};
+      for (final row in rows) {
+        final number = (row['seat_number'] as num).toInt();
+        next[number] = row['user_id'].toString();
+      }
+      setState(() {
+        occupants = next;
+        loadingSeats = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => loadingSeats = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Seats could not be loaded: $error')),
+      );
+    }
+  }
+
+  Future<void> _takeSeat(int seatNumber) async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    if (seatNumber == 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Seat 1 is reserved for the host.')),
+      );
+      return;
+    }
+    final currentOccupant = occupants[seatNumber];
+    if (currentOccupant != null && currentOccupant != user.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This seat is already occupied. Please choose an empty seat.')),
+      );
+      return;
+    }
+    if (changingSeat) return;
+    setState(() => changingSeat = true);
+    try {
+      await Supabase.instance.client.rpc('jimy_take_room_seat', params: {
+        'p_room_id': widget.roomId,
+        'p_seat_number': seatNumber,
+      });
+      await _loadSeats();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('You selected seat $seatNumber.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Seat selection failed: $error')),
+      );
+      await _loadSeats();
+    } finally {
+      if (mounted) setState(() => changingSeat = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final occupiedCount = occupants.length + (occupants.containsKey(1) ? 0 : 1);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Voice room')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: const Color(0xFF6C3483), borderRadius: BorderRadius.circular(18)),
+          child: Column(children: [
+            const Icon(Icons.graphic_eq, color: Colors.white, size: 44),
+            const SizedBox(height: 8),
+            const Text('JIMY LIVE Lounge', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+            Text('$occupiedCount / ${widget.capacity} seats occupied', style: const TextStyle(color: Colors.white70)),
+          ]),
         ),
-        itemBuilder: (context, index) {
-          final isHost = index == 0;
-          return Column(mainAxisSize: MainAxisSize.min, children: [
-            CircleAvatar(
-              radius: 29,
-              backgroundColor: isHost ? const Color(0xFF8E44AD) : Colors.black12,
-              child: Icon(
-                isHost ? Icons.star : Icons.add,
-                size: 27,
-                color: isHost ? Colors.white : Colors.black45,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              isHost ? 'Host' : 'Seat ${index + 1}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, fontWeight: isHost ? FontWeight.bold : FontWeight.normal),
-            ),
-          ]);
-        },
-      ),
-      const SizedBox(height: 16),
-      Wrap(spacing: 8, children: [
-        FilledButton.tonalIcon(onPressed: () => setState(() => muted = !muted), icon: Icon(muted ? Icons.mic_off : Icons.mic), label: Text(muted ? 'Unmute' : 'Mute')),
-        FilledButton.tonalIcon(onPressed: () => setState(() => following = !following), icon: Icon(following ? Icons.favorite : Icons.favorite_border), label: Text(following ? 'Following' : 'Follow host')),
+        const SizedBox(height: 16),
+        Row(children: [
+          const Expanded(child: Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          if (loadingSeats || changingSeat)
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          IconButton(onPressed: _loadSeats, icon: const Icon(Icons.refresh), tooltip: 'Refresh seats'),
+        ]),
+        const SizedBox(height: 8),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: widget.capacity,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 5,
+            mainAxisSpacing: 14,
+            crossAxisSpacing: 8,
+            childAspectRatio: 0.82,
+          ),
+          itemBuilder: (context, index) {
+            final seatNumber = index + 1;
+            final isHostSeat = seatNumber == 1;
+            final occupantId = isHostSeat ? widget.hostId : occupants[seatNumber];
+            final isMine = occupantId != null && occupantId == currentUserId;
+            final isOccupied = occupantId != null;
+            final label = isHostSeat
+                ? 'Host'
+                : isMine
+                    ? 'You'
+                    : isOccupied
+                        ? 'Occupied'
+                        : 'Seat $seatNumber';
+            return InkWell(
+              borderRadius: BorderRadius.circular(40),
+              onTap: isHostSeat || (isOccupied && !isMine) ? null : () => _takeSeat(seatNumber),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                CircleAvatar(
+                  radius: 29,
+                  backgroundColor: isHostSeat
+                      ? const Color(0xFF8E44AD)
+                      : isMine
+                          ? Colors.green
+                          : isOccupied
+                              ? Colors.orange
+                              : Colors.black12,
+                  child: Icon(
+                    isHostSeat ? Icons.star : isMine ? Icons.person : isOccupied ? Icons.person : Icons.add,
+                    size: 27,
+                    color: isOccupied || isHostSeat ? Colors.white : Colors.black45,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, fontWeight: isHostSeat || isMine ? FontWeight.bold : FontWeight.normal)),
+              ]),
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        const Text('Tap an empty seat to sit down. Tap another empty seat to move; your previous seat will be released.',
+          style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 16),
+        Wrap(spacing: 8, children: [
+          FilledButton.tonalIcon(onPressed: () => setState(() => muted = !muted), icon: Icon(muted ? Icons.mic_off : Icons.mic), label: Text(muted ? 'Unmute' : 'Mute')),
+          FilledButton.tonalIcon(onPressed: () => setState(() => following = !following), icon: Icon(following ? Icons.favorite : Icons.favorite_border), label: Text(following ? 'Following' : 'Follow host')),
+        ]),
+        const SizedBox(height: 18),
+        const Text('Send a gift (demo coins)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Wrap(spacing: 8, children: [
+          OutlinedButton(onPressed: () => widget.onGift(10), child: const Text('🌹 Rose · 10')),
+          OutlinedButton(onPressed: () => widget.onGift(50), child: const Text('❤️ Heart · 50')),
+          OutlinedButton(onPressed: () => widget.onGift(100), child: const Text('💎 Diamond · 100')),
+        ]),
       ]),
-      const SizedBox(height: 18),
-      const Text('Send a gift (demo coins)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      Wrap(spacing: 8, children: [
-        OutlinedButton(onPressed: () => widget.onGift(10), child: const Text('🌹 Rose · 10')),
-        OutlinedButton(onPressed: () => widget.onGift(50), child: const Text('❤️ Heart · 50')),
-        OutlinedButton(onPressed: () => widget.onGift(100), child: const Text('💎 Diamond · 100')),
-      ]),
-      const SizedBox(height: 14),
-      const Text('Only the host seat is occupied for now. Other seats will show as empty until real users join the room.', style: TextStyle(color: Colors.black54)),
-    ]),
-  );
+    );
+  }
 }
 
 class GiftsPage extends StatefulWidget {
