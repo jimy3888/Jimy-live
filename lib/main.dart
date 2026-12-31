@@ -83,7 +83,7 @@ class _MainScreenState extends State<MainScreen> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(coins: coins, onRooms: () => setState(() => tab = 1), onPrivateCall: () => _privateCall(context)),
+      HomePage(coins: coins, diamonds: diamonds, walletLoading: walletLoading, onRooms: () => setState(() => tab = 1), onPrivateCall: () => _privateCall(context)),
       RoomsPage(onJoin: (capacity) {
         setState(() => roomCapacity = capacity);
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoomPage(capacity: capacity, onGift: spendGift)));
@@ -142,8 +142,10 @@ class _MainScreenState extends State<MainScreen> {
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.coins, required this.onRooms, required this.onPrivateCall});
+  const HomePage({super.key, required this.coins, required this.diamonds, required this.walletLoading, required this.onRooms, required this.onPrivateCall});
   final int coins;
+  final int diamonds;
+  final bool walletLoading;
   final VoidCallback onRooms;
   final VoidCallback onPrivateCall;
   @override
