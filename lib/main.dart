@@ -361,6 +361,8 @@ class _RoomPageState extends State<RoomPage> {
   bool loadingRoomAdmins = false;
   Set<String> roomAdminIds = {};
   Map<int, String> occupants = {};
+  List<String> onlineRoomUsers = [];
+  RealtimeChannel? presenceChannel;
   Map<String, int> roomDiamondsReceived = {};
   int totalRoomGiftCoins = 0;
   RealtimeChannel? seatChannel;
@@ -394,6 +396,7 @@ class _RoomPageState extends State<RoomPage> {
   void initState() {
     super.initState();
     _loadSeats();
+    _loadRoomParticipants();
     _sendPresenceHeartbeat();
     presenceHeartbeatTimer = Timer.periodic(const Duration(seconds: 10), (_) => _sendPresenceHeartbeat());
     _loadRoomPermission();
@@ -456,6 +459,15 @@ class _RoomPageState extends State<RoomPage> {
           callback: _handleRoomGiftEvent,
         )
         .subscribe();
+    presenceChannel = Supabase.instance.client
+        .channel('room-presence-${widget.roomId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'room_presence',
+          callback: (_) => _loadRoomParticipants(),
+        )
+        .subscribe();
     // DELETE change events are not reliably filterable by room_id in Supabase Realtime.
     // Listen for seat changes and reload only this room's rows.
     seatChannel = Supabase.instance.client
@@ -471,6 +483,7 @@ class _RoomPageState extends State<RoomPage> {
     seatRefreshTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (mounted && !loadingSeats && !changingSeat) {
         _loadSeats();
+        _loadRoomParticipants();
       }
     });
   }
@@ -478,6 +491,9 @@ class _RoomPageState extends State<RoomPage> {
   @override
   void dispose() {
     seatRefreshTimer?.cancel();
+    if (presenceChannel != null) {
+      Supabase.instance.client.removeChannel(presenceChannel!);
+    }
     presenceHeartbeatTimer?.cancel();
     comboSendTimer?.cancel();
     roomGiftAnimationTimer?.cancel();
@@ -501,6 +517,21 @@ class _RoomPageState extends State<RoomPage> {
     super.dispose();
   }
 
+  Future<void> _loadRoomParticipants() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('room_presence')
+          .select('user_id')
+          .eq('room_id', widget.roomId)
+          .gte('last_seen_at', DateTime.now().toUtc().subtract(const Duration(seconds: 30)).toIso8601String());
+      if (!mounted) return;
+      final ids = rows.map<String>((row) => row['user_id'].toString()).toList();
+      setState(() => onlineRoomUsers = ids);
+    } catch (_) {
+      // Presence list is supplementary; keep the room and seats usable.
+    }
+  }
+
   Future<void> _sendPresenceHeartbeat() async {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null || !mounted) return;
@@ -509,6 +540,7 @@ class _RoomPageState extends State<RoomPage> {
         'jimy_room_presence_heartbeat',
         params: {'p_room_id': widget.roomId},
       );
+      await _loadRoomParticipants();
     } catch (error) {
       // A temporary network failure is expected to recover on the next heartbeat.
     }
@@ -1159,6 +1191,19 @@ class _RoomPageState extends State<RoomPage> {
             Text('$occupiedCount / ${widget.capacity} seats occupied', style: const TextStyle(color: Colors.white70)),
           ]),
         ),
+        const SizedBox(height: 18),
+        Row(children: [
+          const Expanded(child: Text('Room Viewers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          Text('${onlineRoomUsers.length} online', style: const TextStyle(color: Colors.black54)),
+        ]),
+        const SizedBox(height: 8),
+        if (onlineRoomUsers.isEmpty)
+          const Text('No other viewers yet.', style: TextStyle(color: Colors.black54))
+        else
+          Wrap(spacing: 8, runSpacing: 8, children: onlineRoomUsers.map((id) => Chip(
+            avatar: const Icon(Icons.person, size: 18),
+            label: Text(id == currentUserId ? 'You' : 'User ${id.length > 6 ? id.substring(0, 6) : id}'),
+          )).toList()),
         const SizedBox(height: 16),
         Row(children: [
           const Expanded(child: Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
