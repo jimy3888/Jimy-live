@@ -1527,26 +1527,16 @@ class _RoomPageState extends State<RoomPage> {
         ),
         const SizedBox(height: 18),
         Row(children: [
-          const Expanded(child: Text('Room Viewers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-          Text('${onlineRoomUsers.length} online', style: const TextStyle(color: Colors.black54)),
-        ]),
-        const SizedBox(height: 8),
-        if (onlineRoomUsers.isEmpty)
-          const Text('No other viewers yet.', style: TextStyle(color: Colors.black54))
-        else
-          Wrap(spacing: 8, runSpacing: 8, children: onlineRoomUsers.map((id) => Chip(
-            avatar: const Icon(Icons.person, size: 18),
-            label: Text(id == currentUserId ? 'You' : 'User ${id.length > 6 ? id.substring(0, 6) : id}'),
-          )).toList()),
-        const SizedBox(height: 16),
-        Row(children: [
           const Expanded(child: Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
           if (loadingSeats || changingSeat)
             const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
           IconButton(onPressed: _loadSeats, icon: const Icon(Icons.refresh), tooltip: 'Refresh seats'),
         ]),
         const SizedBox(height: 8),
-        GridView.builder(
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: currentCapacity,
@@ -1635,6 +1625,22 @@ class _RoomPageState extends State<RoomPage> {
             );
           },
         ),
+          ),
+        ),
+        Row(children: [
+          const Expanded(child: Text('Room Viewers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          Text('${onlineRoomUsers.length} online', style: const TextStyle(color: Colors.black54)),
+        ]),
+        const SizedBox(height: 8),
+        if (onlineRoomUsers.isEmpty)
+          const Text('No other viewers yet.', style: TextStyle(color: Colors.black54))
+        else
+          Wrap(spacing: 8, runSpacing: 8, children: onlineRoomUsers.map((id) => Chip(
+            avatar: const Icon(Icons.person, size: 18),
+            label: Text(id == currentUserId ? 'You' : 'User ${id.length > 6 ? id.substring(0, 6) : id}'),
+          )).toList()),
+        const SizedBox(height: 16),
+
         const SizedBox(height: 8),
         const Text('Tap an empty seat to sit down. Tap another empty seat to move; your previous seat will be released.',
           style: TextStyle(color: Colors.black54)),
