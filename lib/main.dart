@@ -614,7 +614,38 @@ class _RoomPageState extends State<RoomPage> {
       ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.badge_outlined), title: const Text('ID Message'), subtitle: const Text('Private ID messaging needs a secure inbox backend.'), onTap: () { Navigator.pop(sheetContext); _showIdMessageInfo(); }),
     ])))));
   }
-  void _showIdMessageInfo() => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ID Message private inbox backend abhi connect karna baqi hai.')));
+  Future<void> _showIdMessageInfo() async {
+    final idController = TextEditingController();
+    final messageController = TextEditingController();
+    final result = await showDialog<List<String>>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Send ID Message'),
+      content: SizedBox(width: 360, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: idController, decoration: const InputDecoration(labelText: 'Receiver User ID')),
+        const SizedBox(height: 8),
+        TextField(controller: messageController, maxLines: 3, maxLength: 500, decoration: const InputDecoration(labelText: 'Message')),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+        FilledButton(onPressed: () {
+          if (idController.text.trim().isEmpty || messageController.text.trim().isEmpty) return;
+          Navigator.pop(dialogContext, [idController.text.trim(), messageController.text.trim()]);
+        }, child: const Text('Send')),
+      ],
+    ));
+    if (result == null) { idController.dispose(); messageController.dispose(); return; }
+    final sender = Supabase.instance.client.auth.currentUser;
+    try {
+      await Supabase.instance.client.from('private_room_messages').insert({
+        'room_id': widget.roomId, 'sender_id': sender!.id,
+        'recipient_id': result[0], 'message': result[1],
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Private ID message sent.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ID message failed: $error')));
+    } finally {
+      idController.dispose(); messageController.dispose();
+    }
+  }
 
   Future<void> _showRoomAdminManager() async {
     await _loadRoomAdmins();
