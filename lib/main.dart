@@ -369,6 +369,7 @@ class _RoomPageState extends State<RoomPage> {
   List<Map<String, dynamic>> messages = [];
   bool sendingMessage = false;
   Timer? seatRefreshTimer;
+  Timer? presenceHeartbeatTimer;
   Timer? comboSendTimer;
   Map<String, dynamic>? activeComboGift;
   String? activeComboReceiver;
@@ -393,6 +394,8 @@ class _RoomPageState extends State<RoomPage> {
   void initState() {
     super.initState();
     _loadSeats();
+    _sendPresenceHeartbeat();
+    presenceHeartbeatTimer = Timer.periodic(const Duration(seconds: 10), (_) => _sendPresenceHeartbeat());
     _loadRoomPermission();
     _loadRoomAdmins();
     _loadMessages();
@@ -475,6 +478,7 @@ class _RoomPageState extends State<RoomPage> {
   @override
   void dispose() {
     seatRefreshTimer?.cancel();
+    presenceHeartbeatTimer?.cancel();
     comboSendTimer?.cancel();
     roomGiftAnimationTimer?.cancel();
     for (final timer in seatEmojiTimers.values) { timer.cancel(); }
@@ -495,6 +499,19 @@ class _RoomPageState extends State<RoomPage> {
       Supabase.instance.client.removeChannel(chatChannel!);
     }
     super.dispose();
+  }
+
+  Future<void> _sendPresenceHeartbeat() async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null || !mounted) return;
+    try {
+      await Supabase.instance.client.rpc(
+        'jimy_room_presence_heartbeat',
+        params: {'p_room_id': widget.roomId},
+      );
+    } catch (error) {
+      // A temporary network failure is expected to recover on the next heartbeat.
+    }
   }
 
   Future<void> _leaveRoom() async {
