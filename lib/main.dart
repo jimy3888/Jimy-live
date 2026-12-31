@@ -199,19 +199,69 @@ class HomePage extends StatelessWidget {
   ]);
 }
 
-class RoomsPage extends StatelessWidget {
+class RoomsPage extends StatefulWidget {
   const RoomsPage({super.key, required this.onJoin});
   final ValueChanged<int> onJoin;
-  static const capacities = [10, 12, 17, 20];
-  Future<void> _createRoom(BuildContext context) async {
+  @override
+  State<RoomsPage> createState() => _RoomsPageState();
+}
+
+class _RoomsPageState extends State<RoomsPage> {
+  final nameController = TextEditingController();
+  List<Map<String, dynamic>> rooms = [];
+  bool loading = true;
+  bool creating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRooms();
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRooms() async {
+    try {
+      final data = await Supabase.instance.client
+          .from('rooms')
+          .select('id, host_id, room_name, capacity, is_live, created_at')
+          .eq('is_live', true)
+          .order('created_at', ascending: false);
+      if (!mounted) return;
+      setState(() {
+        rooms = List<Map<String, dynamic>>.from(data);
+        loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Rooms could not be loaded: $error')),
+      );
+    }
+  }
+
+  Future<void> _createRoom() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
     int capacity = 20;
+    nameController.text = '';
     final selected = await showDialog<int>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
         title: const Text('Create a voice room'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Select total seats (host included):'),
-          const SizedBox(height: 12),
+          TextField(
+            controller: nameController,
+            maxLength: 40,
+            decoration: const InputDecoration(labelText: 'Room name', hintText: 'e.g. JIMY LIVE Lounge'),
+          ),
+          const SizedBox(height: 10),
+          const Align(alignment: Alignment.centerLeft, child: Text('Total seats (host included):')),
           DropdownButtonFormField<int>(
             value: capacity,
             items: [10, 12, 17, 20].map((n) => DropdownMenuItem(value: n, child: Text('$n seats'))).toList(),
@@ -220,33 +270,63 @@ class RoomsPage extends StatelessWidget {
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, capacity), child: const Text('Create room')),
+          FilledButton(onPressed: () {
+            if (nameController.text.trim().isEmpty) return;
+            Navigator.pop(dialogContext, capacity);
+          }, child: const Text('Create room')),
         ],
       )),
     );
-    if (selected != null) onJoin(selected);
+    if (selected == null) return;
+    setState(() => creating = true);
+    try {
+      await Supabase.instance.client.from('rooms').insert({
+        'host_id': user.id,
+        'room_name': nameController.text.trim(),
+        'capacity': selected,
+        'is_live': true,
+      });
+      await _loadRooms();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Room created successfully!')),
+      );
+      widget.onJoin(selected);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Room create failed: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => creating = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
     const Text('Live voice rooms', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
     const SizedBox(height: 6),
-    const Text('Host is included in the total seat count.'),
+    const Text('Create a room and choose its total seats. Host is included.'),
     const SizedBox(height: 12),
     FilledButton.icon(
-      onPressed: () => _createRoom(context),
-      icon: const Icon(Icons.add),
-      label: const Text('Create Room'),
+      onPressed: creating ? null : _createRoom,
+      icon: creating ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add),
+      label: Text(creating ? 'Creating...' : 'Create Room'),
     ),
     const SizedBox(height: 12),
-    ...capacities.map((capacity) => Card(child: ListTile(
-      leading: const CircleAvatar(child: Icon(Icons.graphic_eq)),
-      title: Text('$capacity total seats'),
-      subtitle: Text('Host + up to ${capacity - 1} speakers'),
-      trailing: FilledButton(onPressed: () => onJoin(capacity), child: const Text('Open')),
-    ))),
+    if (loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator())),
+    if (!loading && rooms.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('No live rooms yet. Create the first room!'))),
+    ...rooms.map((room) {
+      final capacity = (room['capacity'] as num?)?.toInt() ?? 10;
+      return Card(child: ListTile(
+        leading: const CircleAvatar(child: Icon(Icons.graphic_eq)),
+        title: Text((room['room_name'] ?? 'Voice room').toString()),
+        subtitle: Text('$capacity total seats · Host + up to ${capacity - 1} speakers'),
+        trailing: FilledButton(onPressed: () => widget.onJoin(capacity), child: const Text('Open')),
+      ));
+    }),
     const SizedBox(height: 10),
-    const Text('Room audio is a preview only until a live voice provider is connected.', style: TextStyle(color: Colors.black54)),
+    const Text('Room records are saved in Supabase. Live audio and real speaker seats will be connected in the next step.', style: TextStyle(color: Colors.black54)),
   ]);
 }
 
