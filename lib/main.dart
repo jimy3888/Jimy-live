@@ -1469,7 +1469,7 @@ class _RoomPageState extends State<RoomPage> {
                     constraints: const BoxConstraints.tightFor(width: 30, height: 28),
                     padding: EdgeInsets.zero,
                     tooltip: (micMutedUsers[occupantId] ?? false) ? 'Unmute user' : 'Mute user',
-                    onPressed: () => _setUserMic(occupantId, !(micMutedUsers[occupantId] ?? false)),
+                    onPressed: () => _setUserMic(occupantId!, !(micMutedUsers[occupantId] ?? false)),
                     icon: Icon((micMutedUsers[occupantId] ?? false) ? Icons.mic_off : Icons.mic, size: 18,
                       color: (micMutedUsers[occupantId] ?? false) ? Colors.red : Colors.green),
                   ),
@@ -1482,7 +1482,7 @@ class _RoomPageState extends State<RoomPage> {
           style: TextStyle(color: Colors.black54)),
         const SizedBox(height: 16),
         Wrap(spacing: 8, children: [
-          FilledButton.tonalIcon(onPressed: () => setState(() => muted = !muted), icon: Icon(muted ? Icons.mic_off : Icons.mic), label: Text(muted ? 'Unmute' : 'Mute')),
+          FilledButton.tonalIcon(onPressed: forceMuted ? null : () => setState(() => muted = !muted), icon: Icon((muted || forceMuted) ? Icons.mic_off : Icons.mic), label: Text(forceMuted ? 'Muted by Host/Admin' : muted ? 'Unmute' : 'Mute')),
           FilledButton.tonalIcon(onPressed: () => setState(() => following = !following), icon: Icon(following ? Icons.favorite : Icons.favorite_border), label: Text(following ? 'Following' : 'Follow host')),
         ]),
         if (currentUserId == widget.hostId) ...[
