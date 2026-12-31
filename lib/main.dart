@@ -386,6 +386,28 @@ class _RoomPageState extends State<RoomPage> {
   final Map<String, bool> micMutedUsers = {};
   bool forceMuted = false;
   final Map<String, String> activeSeatEmojis = {};
+  static const Map<String, String> seatEmojiGifUrls = {
+    '😀': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f600/512.gif',
+    '😂': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f602/512.gif',
+    '😍': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f60d/512.gif',
+    '🥰': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f970/512.gif',
+    '😎': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f60e/512.gif',
+    '😭': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f62d/512.gif',
+    '🔥': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f525/512.gif',
+    '👏': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f44f/512.gif',
+    '❤️': 'https://fonts.gstatic.com/s/e/notoemoji/latest/2764_fe0f/512.gif',
+    '👍': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f44d/512.gif',
+    '🎉': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f389/512.gif',
+    '🥳': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f973/512.gif',
+    '😘': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f618/512.gif',
+    '💯': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f4af/512.gif',
+    '🤩': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f929/512.gif',
+    '😮': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f62e/512.gif',
+    '🙌': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f64c/512.gif',
+    '💖': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f496/512.gif',
+    '🌹': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f339/512.gif',
+    '🦋': 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f98b/512.gif',
+  };
   final Map<String, Timer> seatEmojiTimers = {};
   Timer? roomGiftAnimationTimer;
   Map<String, dynamic>? latestRoomGift;
@@ -1409,7 +1431,13 @@ class _RoomPageState extends State<RoomPage> {
                   },
                   child: Padding(
                     padding: const EdgeInsets.all(5),
-                    child: Text(emoji, style: const TextStyle(fontSize: 32)),
+                    child: Image.network(
+                      seatEmojiGifUrls[emoji]!,
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => Text(emoji, style: const TextStyle(fontSize: 32)),
+                    ),
                   ),
                 )).toList(),
               ),
@@ -1515,33 +1543,44 @@ class _RoomPageState extends State<RoomPage> {
               borderRadius: BorderRadius.circular(40),
               onTap: !canSelectSeat || !canSelectHostSeat ? null : () => _takeSeat(seatNumber),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(
-                  height: 34,
-                  child: occupantId != null && activeSeatEmojis.containsKey(occupantId)
-                      ? TweenAnimationBuilder<double>(
+                Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    CircleAvatar(
+                      radius: seatRadius,
+                      backgroundColor: isHostSeat
+                          ? const Color(0xFF8E44AD)
+                          : isMine
+                              ? Colors.green
+                              : isOccupied
+                                  ? Colors.orange
+                                  : Colors.black12,
+                      child: Icon(
+                        isHostSeat ? Icons.star : isMine ? Icons.person : isOccupied ? Icons.person : Icons.add,
+                        size: 27,
+                        color: isOccupied || isHostSeat ? Colors.white : Colors.black45,
+                      ),
+                    ),
+                    if (occupantId != null && activeSeatEmojis.containsKey(occupantId))
+                      Positioned(
+                        top: -seatRadius * 0.25,
+                        child: TweenAnimationBuilder<double>(
                           key: ValueKey('${occupantId}-${activeSeatEmojis[occupantId]}'),
                           tween: Tween(begin: 0.35, end: 1),
                           duration: const Duration(milliseconds: 350),
                           curve: Curves.elasticOut,
                           builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-                          child: Text(activeSeatEmojis[occupantId]!, style: const TextStyle(fontSize: 30)),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                CircleAvatar(
-                  radius: seatRadius,
-                  backgroundColor: isHostSeat
-                      ? const Color(0xFF8E44AD)
-                      : isMine
-                          ? Colors.green
-                          : isOccupied
-                              ? Colors.orange
-                              : Colors.black12,
-                  child: Icon(
-                    isHostSeat ? Icons.star : isMine ? Icons.person : isOccupied ? Icons.person : Icons.add,
-                    size: 27,
-                    color: isOccupied || isHostSeat ? Colors.white : Colors.black45,
-                  ),
+                          child: Image.network(
+                            seatEmojiGifUrls[activeSeatEmojis[occupantId]!] ?? '',
+                            width: seatRadius * 1.75,
+                            height: seatRadius * 1.75,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => Text(activeSeatEmojis[occupantId]!, style: const TextStyle(fontSize: 30)),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 5),
                 Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
