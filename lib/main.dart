@@ -367,6 +367,10 @@ class _RoomPageState extends State<RoomPage> {
   String? activeComboReceiver;
   int comboCount = 0;
   bool comboRequestInFlight = false;
+  RealtimeChannel? giftChannel;
+  Timer? roomGiftAnimationTimer;
+  Map<String, dynamic>? latestRoomGift;
+  bool showRoomGiftAnimation = false;
 
   @override
   void initState() {
@@ -387,6 +391,20 @@ class _RoomPageState extends State<RoomPage> {
             value: widget.roomId,
           ),
           callback: (_) => _loadMessages(),
+        )
+        .subscribe();
+    giftChannel = Supabase.instance.client
+        .channel('room-gifts-${widget.roomId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'gift_transactions',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'room_id',
+            value: widget.roomId,
+          ),
+          callback: _handleRoomGiftEvent,
         )
         .subscribe();
     // DELETE change events are not reliably filterable by room_id in Supabase Realtime.
@@ -412,6 +430,10 @@ class _RoomPageState extends State<RoomPage> {
   void dispose() {
     seatRefreshTimer?.cancel();
     comboSendTimer?.cancel();
+    roomGiftAnimationTimer?.cancel();
+    if (giftChannel != null) {
+      Supabase.instance.client.removeChannel(giftChannel!);
+    }
     chatController.dispose();
     if (seatChannel != null) {
       Supabase.instance.client.removeChannel(seatChannel!);
@@ -818,6 +840,35 @@ class _RoomPageState extends State<RoomPage> {
     });
   }
 
+  Future<void> _handleRoomGiftEvent(PostgresChangePayload payload) async {
+    final giftRow = Map<String, dynamic>.from(payload.newRecord);
+    final giftId = giftRow['gift_id']?.toString();
+    var emoji = '🎁';
+    if (giftId != null) {
+      try {
+        final catalogGift = await Supabase.instance.client
+            .from('gift_catalog')
+            .select('emoji')
+            .eq('id', giftId)
+            .maybeSingle();
+        emoji = (catalogGift?['emoji'] ?? emoji).toString();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    roomGiftAnimationTimer?.cancel();
+    setState(() {
+      latestRoomGift = {
+        ...giftRow,
+        'emoji': emoji,
+      };
+      showRoomGiftAnimation = true;
+    });
+    roomGiftAnimationTimer = Timer(const Duration(milliseconds: 2400), () {
+      if (!mounted) return;
+      setState(() => showRoomGiftAnimation = false);
+    });
+  }
+
   void _addChatEmoji() {
     final text = chatController.text;
     chatController.text = '$text🙂';
@@ -839,7 +890,9 @@ class _RoomPageState extends State<RoomPage> {
           ),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: Stack(
+        children: [
+          ListView(padding: const EdgeInsets.all(16), children: [
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(color: const Color(0xFF6C3483), borderRadius: BorderRadius.circular(18)),
@@ -967,7 +1020,51 @@ class _RoomPageState extends State<RoomPage> {
                 ),
         ),
         const SizedBox(height: 18),
-      ]),
+          ]),
+          if (showRoomGiftAnimation && latestRoomGift != null)
+            Positioned(
+              top: 18,
+              left: 12,
+              right: 12,
+              child: Center(
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(latestRoomGift!['id']),
+                  tween: Tween(begin: 0.45, end: 1),
+                  duration: const Duration(milliseconds: 420),
+                  curve: Curves.elasticOut,
+                  builder: (context, scale, child) => Transform.scale(
+                    scale: scale,
+                    child: child,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xEE6C3483),
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black26, blurRadius: 14, offset: Offset(0, 5)),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text((latestRoomGift!['emoji'] ?? '🎁').toString(),
+                            style: const TextStyle(fontSize: 58)),
+                          Text((latestRoomGift!['gift_name'] ?? 'Gift').toString(),
+                            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                          Text('Gift sent in this room',
+                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
       floatingActionButton: activeComboGift == null
           ? null
           : FloatingActionButton.extended(
