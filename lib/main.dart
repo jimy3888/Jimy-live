@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_gate.dart';
@@ -361,6 +362,7 @@ class _RoomPageState extends State<RoomPage> {
   List<Map<String, dynamic>> messages = [];
   bool sendingMessage = false;
   String seatRealtimeStatus = 'Connecting';
+  Timer? seatRefreshTimer;
 
   @override
   void initState() {
@@ -408,10 +410,17 @@ class _RoomPageState extends State<RoomPage> {
                 : '${status.toString()}: $error';
           });
         });
+    // Fallback refresh keeps seats current even if a Realtime event is missed.
+    seatRefreshTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted && !loadingSeats && !changingSeat) {
+        _loadSeats();
+      }
+    });
   }
 
   @override
   void dispose() {
+    seatRefreshTimer?.cancel();
     chatController.dispose();
     if (seatChannel != null) {
       Supabase.instance.client.removeChannel(seatChannel!);
