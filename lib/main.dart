@@ -1525,7 +1525,7 @@ class _RoomPageState extends State<RoomPage> {
             Text('$occupiedCount / ${currentCapacity} seats occupied', style: const TextStyle(color: Colors.white70)),
           ]),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 42),
         Row(children: [
           const Expanded(child: Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
           if (loadingSeats || changingSeat)
