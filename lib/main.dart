@@ -360,6 +360,7 @@ class _RoomPageState extends State<RoomPage> {
   final chatController = TextEditingController();
   List<Map<String, dynamic>> messages = [];
   bool sendingMessage = false;
+  String seatRealtimeStatus = 'Connecting';
 
   @override
   void initState() {
@@ -390,9 +391,23 @@ class _RoomPageState extends State<RoomPage> {
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'room_seats',
-          callback: (_) => _loadSeats(),
+          callback: (payload) {
+            debugPrint('ROOM SEAT REALTIME EVENT: $payload');
+            if (mounted) {
+              setState(() => seatRealtimeStatus = 'Event received');
+            }
+            _loadSeats();
+          },
         )
-        .subscribe();
+        .subscribe((status, [error]) {
+          debugPrint('ROOM SEAT REALTIME STATUS: $status $error');
+          if (!mounted) return;
+          setState(() {
+            seatRealtimeStatus = error == null
+                ? status.toString()
+                : '${status.toString()}: $error';
+          });
+        });
   }
 
   @override
@@ -662,6 +677,7 @@ class _RoomPageState extends State<RoomPage> {
         const SizedBox(height: 16),
         Row(children: [
           const Expanded(child: Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          Text(seatRealtimeStatus, style: const TextStyle(fontSize: 10, color: Colors.white70)),
           if (loadingSeats || changingSeat)
             const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
           IconButton(onPressed: _loadSeats, icon: const Icon(Icons.refresh), tooltip: 'Refresh seats'),
