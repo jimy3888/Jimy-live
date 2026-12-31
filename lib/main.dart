@@ -393,6 +393,7 @@ class _RoomPageState extends State<RoomPage> {
   double seatRadius = 29;
   Color roomThemeColor = const Color(0xFF6C3483);
   String? roomThemeImageUrl;
+  Timer? roomThemeRefreshTimer;
   bool uploadingRoomTheme = false;
   static const List<String> roomThemePresets = [
     'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=1200',
@@ -415,7 +416,7 @@ class _RoomPageState extends State<RoomPage> {
     _sendPresenceHeartbeat();
     presenceHeartbeatTimer = Timer.periodic(const Duration(seconds: 10), (_) => _sendPresenceHeartbeat());
     _loadRoomTheme();
-    Supabase.instance.client.channel('room-theme-${widget.roomId}').onPostgresChanges(event: PostgresChangeEvent.update, schema: 'public', table: 'rooms', filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'id', value: widget.roomId), callback: (_) => _loadRoomTheme()).subscribe();
+    roomThemeRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) => _loadRoomTheme());
     _loadRoomPermission();
     _loadRoomAdmins();
     _loadPendingSeatRequests();
@@ -532,6 +533,7 @@ class _RoomPageState extends State<RoomPage> {
 
   @override
   void dispose() {
+    roomThemeRefreshTimer?.cancel();
     seatRefreshTimer?.cancel();
     if (presenceChannel != null) {
       Supabase.instance.client.removeChannel(presenceChannel!);
@@ -840,7 +842,7 @@ class _RoomPageState extends State<RoomPage> {
       const Text('Room Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 10), const Text('Seat size'),
       SegmentedButton<double>(segments: const [ButtonSegment(value: 23, label: Text('Small')), ButtonSegment(value: 29, label: Text('Normal')), ButtonSegment(value: 35, label: Text('Large'))], selected: {seatRadius}, onSelectionChanged: (v) { setState(() => seatRadius = v.first); setSheetState(() {}); }),
       const Divider(), const Text('Room theme picture'),
-      OutlinedButton.icon(onPressed: _chooseRoomThemePicture, icon: const Icon(Icons.wallpaper), label: const Text('Choose picture theme')),
+      OutlinedButton.icon(onPressed: Supabase.instance.client.auth.currentUser?.id == widget.hostId ? _chooseRoomThemePicture : null, icon: const Icon(Icons.wallpaper), label: const Text('Choose picture theme')),
       if (roomThemeImageUrl != null) const Text('Picture theme is active for all room members.', style: TextStyle(fontSize: 12, color: Colors.green)),
       SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Background music'), subtitle: const Text('Actual music playback needs audio integration'), value: backgroundMusicOn, onChanged: (v) { setState(() => backgroundMusicOn = v); setSheetState(() {}); }),
       SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Turn off room sound'), value: roomSoundOff, onChanged: (v) { setState(() { roomSoundOff = v; muted = v; }); setSheetState(() {}); }),
