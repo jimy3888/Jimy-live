@@ -351,6 +351,7 @@ class _RoomPageState extends State<RoomPage> {
   bool following = false;
   bool loadingSeats = true;
   bool changingSeat = false;
+  bool isRoomAdmin = false;
   Map<int, String> occupants = {};
   RealtimeChannel? seatChannel;
   RealtimeChannel? chatChannel;
@@ -362,6 +363,7 @@ class _RoomPageState extends State<RoomPage> {
   void initState() {
     super.initState();
     _loadSeats();
+    _loadRoomPermission();
     _loadMessages();
     chatChannel = Supabase.instance.client
         .channel('room-chat-${widget.roomId}')
@@ -452,6 +454,24 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
+  Future<void> _loadRoomPermission() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || user.id == widget.hostId) return;
+    try {
+      final row = await Supabase.instance.client
+          .from('room_admins')
+          .select('user_id')
+          .eq('room_id', widget.roomId)
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (!mounted) return;
+      setState(() => isRoomAdmin = row != null);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => isRoomAdmin = false);
+    }
+  }
+
   Future<void> _loadSeats() async {
     try {
       final rows = await Supabase.instance.client
@@ -480,9 +500,9 @@ class _RoomPageState extends State<RoomPage> {
   Future<void> _takeSeat(int seatNumber) async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) return;
-    if (seatNumber == 1) {
+    if (seatNumber == 1 && user.id != widget.hostId && !isRoomAdmin) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Seat 1 is reserved for the host.')),
+        const SnackBar(content: Text('Only the host or a room admin can select Seat 1.')),
       );
       return;
     }
@@ -519,7 +539,7 @@ class _RoomPageState extends State<RoomPage> {
   @override
   Widget build(BuildContext context) {
     final currentUserId = Supabase.instance.client.auth.currentUser?.id;
-    final occupiedCount = occupants.length + (occupants.containsKey(1) ? 0 : 1);
+    final occupiedCount = occupants.length;
     return Scaffold(
       appBar: AppBar(title: const Text('Voice room')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -554,19 +574,21 @@ class _RoomPageState extends State<RoomPage> {
           itemBuilder: (context, index) {
             final seatNumber = index + 1;
             final isHostSeat = seatNumber == 1;
-            final occupantId = isHostSeat ? widget.hostId : occupants[seatNumber];
+            final occupantId = occupants[seatNumber];
             final isMine = occupantId != null && occupantId == currentUserId;
             final isOccupied = occupantId != null;
-            final label = isHostSeat
-                ? 'Host'
-                : isMine
-                    ? 'You'
-                    : isOccupied
-                        ? 'Occupied'
+            final label = isMine
+                ? 'You'
+                : isOccupied
+                    ? (isHostSeat ? 'Host' : 'Occupied')
+                    : isHostSeat
+                        ? 'Seat 1'
                         : 'Seat $seatNumber';
+            final canSelectSeat = !isOccupied || isMine;
+            final canSelectHostSeat = !isHostSeat || currentUserId == widget.hostId || isRoomAdmin;
             return InkWell(
               borderRadius: BorderRadius.circular(40),
-              onTap: isHostSeat || (isOccupied && !isMine) ? null : () => _takeSeat(seatNumber),
+              onTap: !canSelectSeat || !canSelectHostSeat ? null : () => _takeSeat(seatNumber),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 CircleAvatar(
                   radius: 29,
