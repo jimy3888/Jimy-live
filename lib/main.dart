@@ -42,12 +42,15 @@ class _MainScreenState extends State<MainScreen> {
   int totalGiftCoins = 0;
   bool walletLoading = true;
   String displayName = 'JIMY LIVE Member';
+  String? userRole;
+  bool roleLoading = true;
   int roomCapacity = 20;
 
   @override
   void initState() {
     super.initState();
     _loadWallet();
+    _loadRole();
   }
 
   Future<void> _loadWallet() async {
@@ -74,6 +77,29 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
+  Future<void> _loadRole() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => roleLoading = false);
+      return;
+    }
+    try {
+      final row = await Supabase.instance.client
+          .from('app_roles')
+          .select('role')
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (!mounted) return;
+      setState(() {
+        userRole = row?['role'] as String?;
+        roleLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => roleLoading = false);
+    }
+  }
+
   void spendGift(int amount) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Live gift sending is not enabled yet. A room receiver must be connected first.')),
@@ -90,7 +116,9 @@ class _MainScreenState extends State<MainScreen> {
       }),
       GiftsPage(coins: coins, onGift: spendGift),
       WalletPage(coins: coins, diamonds: diamonds, loading: walletLoading, onRefresh: _loadWallet, onGift: spendGift),
-      ProfilePage(name: displayName, gifts: totalGiftCoins, onEdit: _editProfile, onLogout: () async { await Supabase.instance.client.auth.signOut(); }, onAdmin: () {
+      ProfilePage(name: displayName, gifts: totalGiftCoins, role: userRole, roleLoading: roleLoading, onEdit: _editProfile, onLogout: () async { await Supabase.instance.client.auth.signOut(); }, onHost: () {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HostPage()));
+      }, onAdmin: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
       }, onAgency: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgencyPage()));
@@ -351,11 +379,14 @@ class _GiftTile extends StatelessWidget {
 }
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key, required this.name, required this.gifts, required this.onEdit, required this.onLogout, required this.onAdmin, required this.onAgency});
+  const ProfilePage({super.key, required this.name, required this.gifts, required this.role, required this.roleLoading, required this.onEdit, required this.onLogout, required this.onHost, required this.onAdmin, required this.onAgency});
   final String name;
   final int gifts;
+  final String? role;
+  final bool roleLoading;
   final VoidCallback onEdit;
   final VoidCallback onLogout;
+  final VoidCallback onHost;
   final VoidCallback onAdmin;
   final VoidCallback onAgency;
   @override
@@ -367,8 +398,12 @@ class ProfilePage extends StatelessWidget {
     Center(child: Text('$gifts demo gift coins sent', style: const TextStyle(color: Colors.black54))),
     const SizedBox(height: 18),
     Card(child: ListTile(leading: const Icon(Icons.edit), title: const Text('Edit display name'), trailing: const Icon(Icons.chevron_right), onTap: onEdit)),
-    Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Admin assigns agency owner; owner invites hosts'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
-    Card(child: ListTile(leading: const Icon(Icons.admin_panel_settings), title: const Text('Admin dashboard preview'), subtitle: const Text('Commission and payout example'), trailing: const Icon(Icons.chevron_right), onTap: onAdmin)),
+    if (roleLoading) const Card(child: ListTile(title: Text('Loading account role...'))),
+    if (!roleLoading && role == 'host') Card(child: ListTile(leading: const Icon(Icons.mic), title: const Text('Host dashboard'), subtitle: const Text('Manage your host room'), trailing: const Icon(Icons.chevron_right), onTap: onHost)),
+    if (!roleLoading && ['main_admin', 'supervisor', 'admin'].contains(role)) ...[
+      Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Manage agencies and hosts'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
+      Card(child: ListTile(leading: const Icon(Icons.admin_panel_settings), title: const Text('Admin dashboard'), subtitle: const Text('Platform administration'), trailing: const Icon(Icons.chevron_right), onTap: onAdmin)),
+    ],
     Card(child: ListTile(leading: const Icon(Icons.logout), title: const Text('Log out'), subtitle: const Text('Sign out to register or use another account'), onTap: onLogout)),
     const Padding(padding: EdgeInsets.only(top: 12), child: Text('Profile is stored only during this app session. Sign-in and cloud profiles are not connected.', style: TextStyle(color: Colors.black54))),
   ]);
@@ -486,5 +521,20 @@ class AdminPage extends StatelessWidget {
       ]))),
       const Text('This is a read-only preview, not a secured admin system. Real admin access, user moderation, transaction records and payouts need server-side permissions.', style: TextStyle(color: Colors.black54)),
     ]),
+  );
+}
+
+
+class HostPage extends StatelessWidget {
+  const HostPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Host dashboard')),
+    body: const Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Text('Welcome, Host! Your room management tools will appear here.'),
+      ),
+    ),
   );
 }
