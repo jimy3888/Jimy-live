@@ -352,6 +352,8 @@ class _RoomPageState extends State<RoomPage> {
   bool loadingSeats = true;
   bool changingSeat = false;
   bool isRoomAdmin = false;
+  bool loadingRoomAdmins = false;
+  Set<String> roomAdminIds = {};
   Map<int, String> occupants = {};
   RealtimeChannel? seatChannel;
   RealtimeChannel? chatChannel;
@@ -364,6 +366,7 @@ class _RoomPageState extends State<RoomPage> {
     super.initState();
     _loadSeats();
     _loadRoomPermission();
+    _loadRoomAdmins();
     _loadMessages();
     chatChannel = Supabase.instance.client
         .channel('room-chat-${widget.roomId}')
@@ -470,6 +473,80 @@ class _RoomPageState extends State<RoomPage> {
       if (!mounted) return;
       setState(() => isRoomAdmin = false);
     }
+  }
+
+  Future<void> _loadRoomAdmins() async {
+    if (Supabase.instance.client.auth.currentUser?.id != widget.hostId) return;
+    setState(() => loadingRoomAdmins = true);
+    try {
+      final rows = await Supabase.instance.client.from('room_admins').select('user_id').eq('room_id', widget.roomId);
+      if (!mounted) return;
+      setState(() {
+        roomAdminIds = rows.map((row) => row['user_id'].toString()).toSet();
+        loadingRoomAdmins = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => loadingRoomAdmins = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Room admins could not be loaded: $error')));
+    }
+  }
+
+  Future<void> _setRoomAdmin(String userId, bool makeAdmin) async {
+    try {
+      await Supabase.instance.client.rpc('jimy_manage_room_admin', params: {
+        'p_room_id': widget.roomId,
+        'p_user_id': userId,
+        'p_make_admin': makeAdmin,
+      });
+      await _loadRoomAdmins();
+      await _loadRoomPermission();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(makeAdmin ? 'Room Admin appointed.' : 'Room Admin removed.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Room Admin update failed: $error')));
+    }
+  }
+
+  Future<void> _showRoomAdminManager() async {
+    await _loadRoomAdmins();
+    if (!mounted) return;
+    final candidates = occupants.values.where((id) => id != widget.hostId).toSet().toList();
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No other users are seated yet. Ask a user to take a seat first.')));
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Manage Room Admins'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: candidates.map((userId) {
+                final isAdmin = roomAdminIds.contains(userId);
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('User ${userId.substring(0, userId.length > 8 ? 8 : userId.length)}'),
+                  subtitle: Text(isAdmin ? 'Room Admin' : 'Normal user'),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      await _setRoomAdmin(userId, !isAdmin);
+                      if (mounted) setDialogState(() {});
+                    },
+                    child: Text(isAdmin ? 'Remove' : 'Make Admin'),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+        ),
+      ),
+    );
   }
 
   Future<void> _loadSeats() async {
@@ -620,6 +697,14 @@ class _RoomPageState extends State<RoomPage> {
           FilledButton.tonalIcon(onPressed: () => setState(() => muted = !muted), icon: Icon(muted ? Icons.mic_off : Icons.mic), label: Text(muted ? 'Unmute' : 'Mute')),
           FilledButton.tonalIcon(onPressed: () => setState(() => following = !following), icon: Icon(following ? Icons.favorite : Icons.favorite_border), label: Text(following ? 'Following' : 'Follow host')),
         ]),
+        if (currentUserId == widget.hostId) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: loadingRoomAdmins ? null : _showRoomAdminManager,
+            icon: const Icon(Icons.admin_panel_settings),
+            label: Text(loadingRoomAdmins ? 'Loading Room Admins...' : 'Manage Room Admins'),
+          ),
+        ],
         const SizedBox(height: 20),
         const Text('Room Chat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
