@@ -353,11 +353,30 @@ class _RoomPageState extends State<RoomPage> {
   bool changingSeat = false;
   Map<int, String> occupants = {};
   RealtimeChannel? seatChannel;
+  RealtimeChannel? chatChannel;
+  final chatController = TextEditingController();
+  List<Map<String, dynamic>> messages = [];
+  bool sendingMessage = false;
 
   @override
   void initState() {
     super.initState();
     _loadSeats();
+    _loadMessages();
+    chatChannel = Supabase.instance.client
+        .channel('room-chat-${widget.roomId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'room_messages',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'room_id',
+            value: widget.roomId,
+          ),
+          callback: (_) => _loadMessages(),
+        )
+        .subscribe();
     seatChannel = Supabase.instance.client
         .channel('room-seats-${widget.roomId}')
         .onPostgresChanges(
@@ -376,10 +395,61 @@ class _RoomPageState extends State<RoomPage> {
 
   @override
   void dispose() {
+    chatController.dispose();
     if (seatChannel != null) {
       Supabase.instance.client.removeChannel(seatChannel!);
     }
+    if (chatChannel != null) {
+      Supabase.instance.client.removeChannel(chatChannel!);
+    }
     super.dispose();
+  }
+
+  Future<void> _loadMessages() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('room_messages')
+          .select('id, sender_id, message, created_at')
+          .eq('room_id', widget.roomId)
+          .order('created_at', ascending: true)
+          .limit(100);
+      if (!mounted) return;
+      setState(() => messages = List<Map<String, dynamic>>.from(rows));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Chat could not be loaded: $error')),
+      );
+    }
+  }
+
+  Future<void> _sendMessage() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    final message = chatController.text.trim();
+    if (user == null || message.isEmpty || sendingMessage) return;
+    if (message.length > 500) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Message cannot exceed 500 characters.')),
+      );
+      return;
+    }
+    setState(() => sendingMessage = true);
+    try {
+      await Supabase.instance.client.from('room_messages').insert({
+        'room_id': widget.roomId,
+        'sender_id': user.id,
+        'message': message,
+      });
+      chatController.clear();
+      await _loadMessages();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Message could not be sent: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => sendingMessage = false);
+    }
   }
 
   Future<void> _loadSeats() async {
@@ -527,6 +597,73 @@ class _RoomPageState extends State<RoomPage> {
         Wrap(spacing: 8, children: [
           FilledButton.tonalIcon(onPressed: () => setState(() => muted = !muted), icon: Icon(muted ? Icons.mic_off : Icons.mic), label: Text(muted ? 'Unmute' : 'Mute')),
           FilledButton.tonalIcon(onPressed: () => setState(() => following = !following), icon: Icon(following ? Icons.favorite : Icons.favorite_border), label: Text(following ? 'Following' : 'Follow host')),
+        ]),
+        const SizedBox(height: 20),
+        const Text('Room Chat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Container(
+          height: 220,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: Colors.black12),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: messages.isEmpty
+              ? const Center(child: Text('No messages yet. Start the conversation!'))
+              : ListView.builder(
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final item = messages[index];
+                    final sender = (item['sender_id'] ?? '').toString();
+                    final mine = sender == currentUserId;
+                    return Align(
+                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: mine ? const Color(0xFFEADCF0) : const Color(0xFFF1F1F1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                            Text((item['message'] ?? '').toString()),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: chatController,
+              minLines: 1,
+              maxLines: 3,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                hintText: 'Type a message...',
+                border: OutlineInputBorder(),
+                counterText: '',
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+              onSubmitted: (_) => _sendMessage(),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filled(
+            onPressed: sendingMessage ? null : _sendMessage,
+            icon: sendingMessage
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.send),
+            tooltip: 'Send message',
+          ),
         ]),
         const SizedBox(height: 18),
         const Text('Send a gift (demo coins)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
