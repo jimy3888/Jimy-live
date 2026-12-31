@@ -2271,3 +2271,177 @@ class HostPage extends StatelessWidget {
     ),
   );
 }
+
+
+class CpPage extends StatefulWidget {
+  const CpPage({super.key});
+  @override
+  State<CpPage> createState() => _CpPageState();
+}
+
+class _CpPageState extends State<CpPage> {
+  final idController = TextEditingController();
+  List<Map<String, dynamic>> relationships = [];
+  bool loading = true;
+  bool sending = false;
+  String? searchedId;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRelationships();
+  }
+
+  @override
+  void dispose() {
+    idController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRelationships() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) { if (mounted) setState(() => loading = false); return; }
+    try {
+      final rows = await Supabase.instance.client.from('cp_relationships')
+          .select('id, user_one, user_two, requested_by, status, cp_xp, cp_level, total_cp_coins, updated_at')
+          .or('user_one.eq.\${user.id},user_two.eq.\${user.id}')
+          .order('updated_at', ascending: false);
+      if (!mounted) return;
+      setState(() { relationships = List<Map<String, dynamic>>.from(rows); loading = false; });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('CP data could not load: $error')));
+    }
+  }
+
+  Future<void> _sendRequest() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    final partnerId = idController.text.trim();
+    final uuidPattern = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+    if (user == null) return;
+    if (!uuidPattern.hasMatch(partnerId)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter a valid User ID.')));
+      return;
+    }
+    if (partnerId == user.id) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You cannot send a CP request to your own ID.')));
+      return;
+    }
+    setState(() => sending = true);
+    try {
+      await Supabase.instance.client.rpc('jimy_cp_send_request', params: {'p_partner_id': partnerId});
+      if (!mounted) return;
+      idController.clear();
+      setState(() => searchedId = partnerId);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CP request sent successfully!')));
+      await _loadRelationships();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('CP request failed: $error')));
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> _respond(Map<String, dynamic> relation, bool accept) async {
+    try {
+      await Supabase.instance.client.rpc('jimy_cp_respond_request', params: {
+        'p_relationship_id': relation['id'], 'p_accept': accept,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(accept ? 'CP activated! ❤️' : 'CP request rejected.')));
+      await _loadRelationships();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not update CP request: $error')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    final active = relationships.where((r) => r['status'] == 'active').toList();
+    final pending = relationships.where((r) => r['status'] == 'pending').toList();
+    return RefreshIndicator(
+      onRefresh: _loadRelationships,
+      child: ListView(padding: const EdgeInsets.all(18), children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF8E44AD), Color(0xFFE879B9)]),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: const Column(children: [
+            Icon(Icons.favorite, color: Colors.white, size: 42),
+            SizedBox(height: 8),
+            Text('JIMY LIVE CP', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
+            Text('Send a CP request using your partner User ID', textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
+          ]),
+        ),
+        const SizedBox(height: 18),
+        const Text('Find your CP partner', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        TextField(controller: idController, decoration: const InputDecoration(
+          labelText: 'Partner User ID', hintText: 'Enter full User ID',
+          border: OutlineInputBorder(), prefixIcon: Icon(Icons.person_search),
+        )),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          onPressed: sending ? null : _sendRequest,
+          icon: sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.favorite),
+          label: Text(sending ? 'Sending...' : 'Send CP Request'),
+        ),
+        if (searchedId != null) Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('Request sent to User ID: $searchedId', style: const TextStyle(color: Colors.black54)),
+        ),
+        const SizedBox(height: 22),
+        const Text('My CP Partner', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        if (loading) const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator())),
+        if (!loading && active.isEmpty) const Card(child: Padding(
+          padding: EdgeInsets.all(16), child: Text('No active CP yet. Send a request to get started.'),
+        )),
+        ...active.map((relation) {
+          final partner = relation['user_one'] == userId ? relation['user_two'] : relation['user_one'];
+          final level = (relation['cp_level'] as num?)?.toInt() ?? 0;
+          final xp = (relation['cp_xp'] as num?)?.toInt() ?? 0;
+          final total = (relation['total_cp_coins'] as num?)?.toInt() ?? 0;
+          final progress = level >= 10 ? 1.0 : total < 1000000 ? total / 1000000 : ((total - 1000000) % 500000) / 500000;
+          return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+            const Icon(Icons.favorite, color: Color(0xFFE7549A), size: 42),
+            const Text('❤️  CP ACTIVE  ❤️', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+            const SizedBox(height: 6),
+            SelectableText('Partner ID: $partner', textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text('CP Level $level / 10', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text('$xp XP  ·  $total CP coins'),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: progress),
+            const SizedBox(height: 6),
+            const Text('100,000 coins = 1 XP · Level 1 starts at 1,000,000 coins', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+          ])));
+        }),
+        if (pending.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Text('Pending CP Requests', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+          ...pending.map((relation) {
+            final incoming = relation['requested_by'] != userId;
+            final partner = relation['user_one'] == userId ? relation['user_two'] : relation['user_one'];
+            return Card(child: ListTile(
+              leading: const Icon(Icons.favorite_border, color: Color(0xFFE879B9)),
+              title: Text(incoming ? 'Incoming CP request' : 'Request sent'),
+              subtitle: SelectableText('User ID: $partner'),
+              trailing: incoming ? Wrap(spacing: 4, children: [
+                IconButton(tooltip: 'Accept', onPressed: () => _respond(relation, true), icon: const Icon(Icons.check_circle, color: Colors.green)),
+                IconButton(tooltip: 'Reject', onPressed: () => _respond(relation, false), icon: const Icon(Icons.cancel, color: Colors.red)),
+              ]) : const Text('Waiting'),
+            ));
+          }),
+        ],
+        const SizedBox(height: 18),
+        OutlinedButton.icon(onPressed: loading ? null : _loadRelationships, icon: const Icon(Icons.refresh), label: const Text('Refresh CP')),
+      ]),
+    );
+  }
+}
