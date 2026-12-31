@@ -288,12 +288,15 @@ class _RoomsPageState extends State<RoomsPage> {
     if (selected == null) return;
     setState(() => creating = true);
     try {
-      final createdRoom = await Supabase.instance.client.from('rooms').insert({
-        'host_id': user.id,
-        'room_name': nameController.text.trim(),
-        'capacity': selected,
-        'is_live': true,
-      }).select('id, host_id, room_name, capacity, is_live, created_at').single();
+      final existingRoom = await Supabase.instance.client.from('rooms').select('id, host_id, room_name, capacity, is_live, created_at').eq('host_id', user.id).eq('is_live', true).order('created_at', ascending: false).limit(1).maybeSingle();
+      final Map<String, dynamic> createdRoom;
+      if (existingRoom != null) {
+        final updated = await Supabase.instance.client.from('rooms').update({'room_name': nameController.text.trim(), 'capacity': selected}).eq('id', existingRoom['id']).select('id, host_id, room_name, capacity, is_live, created_at').single();
+        createdRoom = Map<String, dynamic>.from(updated);
+      } else {
+        final inserted = await Supabase.instance.client.from('rooms').insert({'host_id': user.id, 'room_name': nameController.text.trim(), 'capacity': selected, 'is_live': true}).select('id, host_id, room_name, capacity, is_live, created_at').single();
+        createdRoom = Map<String, dynamic>.from(inserted);
+      }
       await _loadRooms();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -378,6 +381,12 @@ class _RoomPageState extends State<RoomPage> {
   Timer? roomGiftAnimationTimer;
   Map<String, dynamic>? latestRoomGift;
   bool showRoomGiftAnimation = false;
+  double seatRadius = 29;
+  Color roomThemeColor = const Color(0xFF6C3483);
+  bool backgroundMusicOn = false;
+  bool roomSoundOff = false;
+  bool showChatMessages = true;
+  final DateTime chatJoinedAt = DateTime.now().toUtc();
 
   @override
   void initState() {
@@ -495,13 +504,14 @@ class _RoomPageState extends State<RoomPage> {
   Future<void> _loadMessages() async {
     try {
       final rows = await Supabase.instance.client
-          .from('room_messages')
-          .select('id, sender_id, message, created_at')
-          .eq('room_id', widget.roomId)
-          .order('created_at', ascending: true)
-          .limit(100);
+          .from('room_messages').select('id, sender_id, message, created_at')
+          .eq('room_id', widget.roomId).gte('created_at', chatJoinedAt.toIso8601String())
+          .order('created_at', ascending: true).limit(100);
       if (!mounted) return;
-      setState(() => messages = List<Map<String, dynamic>>.from(rows));
+      setState(() => messages = [
+        {'id': 'welcome-${chatJoinedAt.microsecondsSinceEpoch}', 'sender_id': '', 'message': '🎉 Welcome to JIMY LIVE ❤️', 'is_welcome': true},
+        ...List<Map<String, dynamic>>.from(rows),
+      ]);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -590,6 +600,21 @@ class _RoomPageState extends State<RoomPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Room Admin update failed: $error')));
     }
   }
+
+  Future<void> _showRoomManagement() async {
+    if (Supabase.instance.client.auth.currentUser?.id != widget.hostId && !isRoomAdmin) return;
+    await showModalBottomSheet<void>(context: context, showDragHandle: true, builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Room Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), const SizedBox(height: 10), const Text('Seat size'),
+      SegmentedButton<double>(segments: const [ButtonSegment(value: 23, label: Text('Small')), ButtonSegment(value: 29, label: Text('Normal')), ButtonSegment(value: 35, label: Text('Large'))], selected: {seatRadius}, onSelectionChanged: (v) { setState(() => seatRadius = v.first); setSheetState(() {}); }),
+      const Divider(), const Text('Room theme'),
+      Wrap(spacing: 10, children: [const Color(0xFF6C3483), const Color(0xFF1565C0), const Color(0xFF00897B), const Color(0xFFAD1457), const Color(0xFF37474F)].map((color) => InkWell(onTap: () { setState(() => roomThemeColor = color); setSheetState(() {}); }, child: CircleAvatar(radius: 17, backgroundColor: color, child: roomThemeColor == color ? const Icon(Icons.check, color: Colors.white, size: 18) : null))).toList()),
+      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Background music'), subtitle: const Text('Actual music playback needs audio integration'), value: backgroundMusicOn, onChanged: (v) { setState(() => backgroundMusicOn = v); setSheetState(() {}); }),
+      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Turn off room sound'), value: roomSoundOff, onChanged: (v) { setState(() { roomSoundOff = v; muted = v; }); setSheetState(() {}); }),
+      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show room messages'), value: showChatMessages, onChanged: (v) { setState(() => showChatMessages = v); setSheetState(() {}); }),
+      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.badge_outlined), title: const Text('ID Message'), subtitle: const Text('Private ID messaging needs a secure inbox backend.'), onTap: () { Navigator.pop(sheetContext); _showIdMessageInfo(); }),
+    ])))));
+  }
+  void _showIdMessageInfo() => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ID Message private inbox backend abhi connect karna baqi hai.')));
 
   Future<void> _showRoomAdminManager() async {
     await _loadRoomAdmins();
@@ -1040,6 +1065,7 @@ class _RoomPageState extends State<RoomPage> {
           ],
         ),
         actions: [
+          if (currentUserId == widget.hostId || isRoomAdmin) IconButton(onPressed: _showRoomManagement, icon: const Icon(Icons.tune), tooltip: 'Room Management'),
           TextButton.icon(
             onPressed: changingSeat ? null : _leaveRoom,
             icon: const Icon(Icons.exit_to_app),
@@ -1052,7 +1078,7 @@ class _RoomPageState extends State<RoomPage> {
           ListView(padding: const EdgeInsets.all(16), children: [
         Container(
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: const Color(0xFF6C3483), borderRadius: BorderRadius.circular(18)),
+          decoration: BoxDecoration(color: roomThemeColor, borderRadius: BorderRadius.circular(18)),
           child: Column(children: [
             const Icon(Icons.graphic_eq, color: Colors.white, size: 44),
             const SizedBox(height: 8),
@@ -1111,7 +1137,7 @@ class _RoomPageState extends State<RoomPage> {
                       : const SizedBox.shrink(),
                 ),
                 CircleAvatar(
-                  radius: 29,
+                  radius: seatRadius,
                   backgroundColor: isHostSeat
                       ? const Color(0xFF8E44AD)
                       : isMine
@@ -1152,6 +1178,7 @@ class _RoomPageState extends State<RoomPage> {
             label: Text(loadingRoomAdmins ? 'Loading Room Admins...' : 'Manage Room Admins'),
           ),
         ],
+        if (showChatMessages) ...[
         const SizedBox(height: 20),
         const Text('Room Chat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
@@ -1183,7 +1210,7 @@ class _RoomPageState extends State<RoomPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}',
+                            Text(item['is_welcome'] == true ? 'JIMY LIVE' : (mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}'),
                               style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
                             Text((item['message'] ?? '').toString()),
                           ],
@@ -1194,6 +1221,7 @@ class _RoomPageState extends State<RoomPage> {
                 ),
         ),
         const SizedBox(height: 18),
+        ],
           ]),
           if (showRoomGiftAnimation && latestRoomGift != null)
             Positioned(
@@ -1300,11 +1328,8 @@ class _RoomPageState extends State<RoomPage> {
               icon: const Icon(Icons.sports_esports, color: Colors.white, size: 30),
               tooltip: 'Games',
             ),
-            IconButton(
-              onPressed: _showRoomGiftPanel,
-              icon: const Icon(Icons.card_giftcard, color: Colors.white, size: 32),
-              tooltip: 'Gifts',
-            ),
+            IconButton(onPressed: _showRoomGiftPanel, icon: const Icon(Icons.card_giftcard, color: Colors.white, size: 32), tooltip: 'Gifts'),
+            if (currentUserId == widget.hostId || isRoomAdmin) IconButton(onPressed: _showRoomManagement, icon: const Icon(Icons.tune, color: Colors.white, size: 29), tooltip: 'Room Management'),
           ]),
         ),
       ),
