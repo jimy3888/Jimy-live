@@ -341,7 +341,7 @@ class RoomPage extends StatefulWidget {
 class _RoomPageState extends State<RoomPage> {
   bool muted = false;
   bool following = false;
-  int joinedSpeakers = 1;
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Voice room')),
@@ -353,20 +353,48 @@ class _RoomPageState extends State<RoomPage> {
           const Icon(Icons.graphic_eq, color: Colors.white, size: 44),
           const SizedBox(height: 8),
           const Text('JIMY LIVE Lounge', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-          Text('$joinedSpeakers / ${widget.capacity} seats occupied', style: const TextStyle(color: Colors.white70)),
+          Text('1 / ${widget.capacity} seats occupied', style: const TextStyle(color: Colors.white70)),
         ]),
       ),
       const SizedBox(height: 16),
       const Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      Wrap(spacing: 10, runSpacing: 10, children: List.generate(widget.capacity, (index) => CircleAvatar(
-        backgroundColor: index < joinedSpeakers ? const Color(0xFF8E44AD) : Colors.black12,
-        child: Icon(index == 0 ? Icons.star : (index < joinedSpeakers ? Icons.person : Icons.add), color: index < joinedSpeakers ? Colors.white : Colors.black45),
-      ))),
+      const SizedBox(height: 12),
+      GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: widget.capacity,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 5,
+          mainAxisSpacing: 14,
+          crossAxisSpacing: 8,
+          childAspectRatio: 0.82,
+        ),
+        itemBuilder: (context, index) {
+          final isHost = index == 0;
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            CircleAvatar(
+              radius: 29,
+              backgroundColor: isHost ? const Color(0xFF8E44AD) : Colors.black12,
+              child: Icon(
+                isHost ? Icons.star : Icons.add,
+                size: 27,
+                color: isHost ? Colors.white : Colors.black45,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              isHost ? 'Host' : 'Seat ${index + 1}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, fontWeight: isHost ? FontWeight.bold : FontWeight.normal),
+            ),
+          ]);
+        },
+      ),
       const SizedBox(height: 16),
       Wrap(spacing: 8, children: [
         FilledButton.tonalIcon(onPressed: () => setState(() => muted = !muted), icon: Icon(muted ? Icons.mic_off : Icons.mic), label: Text(muted ? 'Unmute' : 'Mute')),
         FilledButton.tonalIcon(onPressed: () => setState(() => following = !following), icon: Icon(following ? Icons.favorite : Icons.favorite_border), label: Text(following ? 'Following' : 'Follow host')),
-        FilledButton.tonalIcon(onPressed: () { if (joinedSpeakers < widget.capacity) setState(() => joinedSpeakers++); }, icon: const Icon(Icons.add), label: const Text('Take seat')),
       ]),
       const SizedBox(height: 18),
       const Text('Send a gift (demo coins)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -376,7 +404,7 @@ class _RoomPageState extends State<RoomPage> {
         OutlinedButton(onPressed: () => widget.onGift(100), child: const Text('💎 Diamond · 100')),
       ]),
       const SizedBox(height: 14),
-      const Text('These controls are local preview interactions. Other users will not hear or see them until backend and live audio are integrated.', style: TextStyle(color: Colors.black54)),
+      const Text('Only the host seat is occupied for now. Other seats will show as empty until real users join the room.', style: TextStyle(color: Colors.black54)),
     ]),
   );
 }
