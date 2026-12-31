@@ -642,44 +642,127 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
-  void _showRoomGiftPanel() {
-    showModalBottomSheet<void>(
+  Future<void> _showRoomGiftPanel() async {
+    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    if (currentUserId == null) return;
+    final recipients = occupants.entries
+        .where((entry) => entry.value != currentUserId)
+        .toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    if (recipients.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No other occupied seat is available for gifting.')),
+      );
+      return;
+    }
+    final selectedReceiver = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Send a Gift', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: _roomGiftOption(sheetContext, '🌹', 'Rose', 10)),
-              Expanded(child: _roomGiftOption(sheetContext, '❤️', 'Heart', 50)),
-              Expanded(child: _roomGiftOption(sheetContext, '💎', 'Diamond', 100)),
-            ]),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Choose a Recipient', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              ...recipients.map((entry) => ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: entry.value == widget.hostId ? const Color(0xFF8E44AD) : Colors.orange,
+                  child: Icon(entry.value == widget.hostId ? Icons.star : Icons.person, color: Colors.white),
+                ),
+                title: Text(entry.value == widget.hostId ? 'Host · Seat ${entry.key}' : 'Seat ${entry.key} · User ${entry.value.substring(0, entry.value.length > 6 ? 6 : entry.value.length)}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.pop(sheetContext, entry.value),
+              )),
+            ],
+          ),
         ),
       ),
     );
+    if (selectedReceiver == null || !mounted) return;
+    await _showGiftCatalogue(selectedReceiver);
   }
 
-  Widget _roomGiftOption(BuildContext sheetContext, String emoji, String name, int price) {
-    return InkWell(
-      onTap: () {
-        Navigator.pop(sheetContext);
-        widget.onGift(price);
-      },
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(children: [
-          Text(emoji, style: const TextStyle(fontSize: 34)),
-          const SizedBox(height: 5),
-          Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-          Text('$price coins', style: const TextStyle(color: Colors.black54, fontSize: 12)),
-        ]),
-      ),
-    );
+  Future<void> _showGiftCatalogue(String receiverId) async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('gift_catalog')
+          .select('id, name, emoji, coin_price, is_lucky')
+          .eq('is_active', true)
+          .order('coin_price');
+      if (!mounted) return;
+      final gifts = List<Map<String, dynamic>>.from(rows);
+      if (gifts.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No gifts are available right now.')),
+        );
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Send a Gift', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: gifts.map((gift) {
+                      final price = (gift['coin_price'] as num).toInt();
+                      final lucky = gift['is_lucky'] == true;
+                      return ListTile(
+                        leading: Text((gift['emoji'] ?? '🎁').toString(), style: const TextStyle(fontSize: 30)),
+                        title: Text((gift['name'] ?? 'Gift').toString()),
+                        subtitle: Text(lucky ? '$price coins · Lucky Gift (10% Host / 90% Main Admin)' : '$price coins · 100% Host'),
+                        trailing: const Icon(Icons.send),
+                        onTap: () async {
+                          Navigator.pop(sheetContext);
+                          await _sendRoomGift(receiverId, gift);
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gift catalogue could not be loaded: $error')),
+      );
+    }
+  }
+
+  Future<void> _sendRoomGift(String receiverId, Map<String, dynamic> gift) async {
+    try {
+      final result = await Supabase.instance.client.rpc('jimy_send_gift', params: {
+        'p_room_id': widget.roomId,
+        'p_receiver_id': receiverId,
+        'p_gift_id': gift['id'].toString(),
+      });
+      if (!mounted) return;
+      final row = (result as List).first as Map;
+      final spent = (row['coins_spent'] as num).toInt();
+      final hostEarned = (row['host_diamonds_earned'] as num).toInt();
+      final adminEarned = (row['main_admin_diamonds_earned'] as num).toInt();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gift sent! $spent coins spent · Host +$hostEarned diamonds${adminEarned > 0 ? ' · Main Admin +$adminEarned' : ''}')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gift sending failed: $error')),
+      );
+    }
   }
 
   void _addChatEmoji() {
