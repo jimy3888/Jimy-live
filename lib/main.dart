@@ -823,7 +823,7 @@ class _RoomPageState extends State<RoomPage> {
         });
         final message = error is PostgrestException &&
                 error.message.toLowerCase().contains('not enough coins')
-            ? 'Coins khatam hain. Gift bhejne ke liye wallet recharge karein.'
+            ? 'Insufficient Coins. Gift bhejne ke liye wallet recharge karein.'
             : 'Gift send nahi ho saka. Dobara koshish karein.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(message)),
