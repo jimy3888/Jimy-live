@@ -376,6 +376,7 @@ class _RoomPageState extends State<RoomPage> {
   bool comboRequestInFlight = false;
   RealtimeChannel? giftChannel;
   RealtimeChannel? emojiChannel;
+  RealtimeChannel? privateMessageChannel;
   final Map<String, String> activeSeatEmojis = {};
   final Map<String, Timer> seatEmojiTimers = {};
   Timer? roomGiftAnimationTimer;
@@ -409,6 +410,21 @@ class _RoomPageState extends State<RoomPage> {
           callback: (_) => _loadMessages(),
         )
         .subscribe();
+    final signedInUserId = Supabase.instance.client.auth.currentUser?.id;
+    if (signedInUserId != null) {
+      privateMessageChannel = Supabase.instance.client
+          .channel('private-room-messages-$signedInUserId-${widget.roomId}')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'private_room_messages',
+            filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'recipient_id', value: signedInUserId),
+            callback: (payload) {
+              if (!mounted || payload.newRecord['room_id']?.toString() != widget.roomId) return;
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You received a private ID message.')));
+            },
+          ).subscribe();
+    }
     emojiChannel = Supabase.instance.client
         .channel('room-emojis-${widget.roomId}')
         .onPostgresChanges(
@@ -462,6 +478,9 @@ class _RoomPageState extends State<RoomPage> {
     comboSendTimer?.cancel();
     roomGiftAnimationTimer?.cancel();
     for (final timer in seatEmojiTimers.values) { timer.cancel(); }
+    if (privateMessageChannel != null) {
+      Supabase.instance.client.removeChannel(privateMessageChannel!);
+    }
     if (emojiChannel != null) {
       Supabase.instance.client.removeChannel(emojiChannel!);
     }
