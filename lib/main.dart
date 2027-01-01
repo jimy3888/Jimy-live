@@ -909,9 +909,11 @@ class _RoomPageState extends State<RoomPage> {
           .from('rooms')
           .update({'capacity': capacity})
           .eq('id', widget.roomId)
-          .eq('host_id', widget.hostId)
           .select('capacity')
-          .single();
+          .maybeSingle();
+      if (updatedRoom == null) {
+        throw Exception('Room update was blocked or room was not found. Check room owner and Supabase UPDATE policy.');
+      }
       final savedCapacity = (updatedRoom['capacity'] as num).toInt();
       if (!mounted) return;
       setState(() => currentCapacity = savedCapacity);
