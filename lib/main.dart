@@ -447,6 +447,7 @@ class _RoomPageState extends State<RoomPage> {
   bool backgroundMusicOn = false;
   bool roomSoundOff = false;
   bool showChatMessages = true;
+  bool chatPanelOpen = false;
   final DateTime chatJoinedAt = DateTime.now().toUtc();
 
   @override
@@ -1944,6 +1945,82 @@ class _RoomPageState extends State<RoomPage> {
               ),
             ),
           ),
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            left: 0,
+            right: 0,
+            top: chatPanelOpen ? 0 : MediaQuery.of(context).size.height,
+            height: MediaQuery.of(context).size.height,
+            child: IgnorePointer(
+              ignoring: !chatPanelOpen,
+              child: Material(
+                color: const Color(0xF20B3026),
+                child: SafeArea(child: Column(children: [
+                  GestureDetector(
+                    onVerticalDragEnd: (_) => setState(() => chatPanelOpen = false),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+                      child: Row(children: [
+                        const Expanded(child: Text('Room Chat', style: TextStyle(color: Color(0xFFFFE58A), fontSize: 20, fontWeight: FontWeight.bold))),
+                        IconButton(onPressed: () => setState(() => chatPanelOpen = false), icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 30)),
+                      ]),
+                    ),
+                  ),
+                  Expanded(child: messages.isEmpty
+                    ? const Center(child: Text('No messages yet. Start the conversation!', style: TextStyle(color: Colors.white70)))
+                    : ListView.builder(
+                        reverse: true,
+                        padding: const EdgeInsets.all(14),
+                        itemCount: messages.length,
+                        itemBuilder: (context, index) {
+                          final item = messages[messages.length - 1 - index];
+                          final sender = (item['sender_id'] ?? '').toString();
+                          final mine = sender == currentUserId;
+                          return Align(
+                            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 5),
+                              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: mine ? const Color(0xFF176B4C) : Colors.white.withOpacity(0.14),
+                                borderRadius: BorderRadius.circular(15),
+                                border: Border.all(color: const Color(0x66FFD85C)),
+                              ),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(item['is_welcome'] == true ? 'JIMY LIVE' : (mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}'),
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFFFFE58A), fontWeight: FontWeight.bold)),
+                                Text((item['message'] ?? '').toString(), style: const TextStyle(color: Colors.white, fontSize: 15)),
+                              ]),
+                            ),
+                          );
+                        },
+                      )),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                    child: Row(children: [
+                      Expanded(child: TextField(
+                        controller: chatController,
+                        style: const TextStyle(color: Colors.white),
+                        maxLength: 500,
+                        decoration: InputDecoration(
+                          hintText: 'Write a message...',
+                          hintStyle: const TextStyle(color: Colors.white60),
+                          counterText: '',
+                          filled: true,
+                          fillColor: Colors.white.withOpacity(0.12),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        ),
+                        onSubmitted: (_) => _sendMessage(),
+                      )),
+                      IconButton(onPressed: _sendMessage, icon: const Icon(Icons.send_rounded, color: Color(0xFFFFE58A), size: 28)),
+                    ]),
+                  ),
+                ])),
+              ),
+            ),
+          ),
           ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 16), children: [
         Container(
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
@@ -2261,6 +2338,11 @@ class _RoomPageState extends State<RoomPage> {
             border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.18))),
           ),
           child: Row(children: [
+            IconButton(
+              onPressed: () => setState(() => chatPanelOpen = !chatPanelOpen),
+              icon: Icon(chatPanelOpen ? Icons.keyboard_arrow_down : Icons.chat_bubble_outline, color: const Color(0xFFFFE58A), size: 27),
+              tooltip: 'Chat',
+            ),
             Expanded(
               child: Container(
                 height: 48,
