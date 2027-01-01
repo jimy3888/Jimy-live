@@ -129,7 +129,7 @@ class _MainScreenState extends State<MainScreen> {
       ProfilePage(name: displayName, gifts: totalGiftCoins, role: userRole, roleLoading: roleLoading, onEdit: _editProfile, onLogout: () async { await Supabase.instance.client.auth.signOut(); }, onCp: () { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CpPage())); }, onHost: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HostPage()));
       }, onAdmin: () {
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => AdminPage(actorRole: userRole ?? 'user')));
       }, onAgency: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgencyPage()));
       }, onRoles: () {
@@ -2324,7 +2324,7 @@ class ProfilePage extends StatelessWidget {
     Card(child: ListTile(leading: const Icon(Icons.favorite, color: Color(0xFFE879B9)), title: const Text('My CP'), subtitle: const Text('Partner, requests and CP levels'), trailing: const Icon(Icons.chevron_right), onTap: onCp)),
     if (roleLoading) const Card(child: ListTile(title: Text('Loading account role...'))),
     if (!roleLoading && role == 'host') Card(child: ListTile(leading: const Icon(Icons.mic), title: const Text('Host dashboard'), subtitle: const Text('Manage your host room'), trailing: const Icon(Icons.chevron_right), onTap: onHost)),
-    if (!roleLoading && ['main_admin', 'manager', 'coin_merchant', 'super_admin', 'admin', 'agency_owner'].contains(role))
+    if (!roleLoading && ['main_admin', 'manager', 'coin_merchant', 'super_admin', 'admin'].contains(role))
       Card(child: ListTile(leading: const Icon(Icons.manage_accounts), title: const Text('Role management'), subtitle: const Text('Appoint team members'), trailing: const Icon(Icons.chevron_right), onTap: onRoles)),
     if (!roleLoading && ['super_admin', 'admin', 'agency_owner'].contains(role))
       Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Manage agencies and hosts'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
@@ -2512,29 +2512,83 @@ class _AgencyPageState extends State<AgencyPage> {
   );
 }
 
-class AdminPage extends StatelessWidget {
-  const AdminPage({super.key});
+class AdminPage extends StatefulWidget {
+  const AdminPage({super.key, required this.actorRole});
+  final String actorRole;
+  @override
+  State<AdminPage> createState() => _AdminPageState();
+}
+
+class _AdminPageState extends State<AdminPage> {
+  List<Map<String, dynamic>> wallets = [];
+  bool loading = false;
+  String? loadError;
+
+  bool get canViewWallets => widget.actorRole == 'main_admin' || widget.actorRole == 'manager';
+
+  @override
+  void initState() {
+    super.initState();
+    if (canViewWallets) _loadWallets();
+  }
+
+  Future<void> _loadWallets() async {
+    setState(() { loading = true; loadError = null; });
+    try {
+      final rows = await Supabase.instance.client
+          .from('wallets')
+          .select('user_id, coins, diamonds')
+          .order('coins', ascending: false);
+      if (!mounted) return;
+      setState(() {
+        wallets = List<Map<String, dynamic>>.from(rows);
+        loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { loadError = error.toString(); loading = false; });
+    }
+  }
+
+  int _total(String field) => wallets.fold<int>(
+    0, (sum, row) => sum + ((row[field] as num?)?.toInt() ?? 0),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Admin dashboard preview')),
+    appBar: AppBar(title: Text(widget.actorRole == 'main_admin' ? 'Main Admin dashboard' : widget.actorRole == 'manager' ? 'Manager dashboard' : 'Admin dashboard')),
     body: ListView(padding: const EdgeInsets.all(18), children: [
-      const Card(child: ListTile(leading: Icon(Icons.percent), title: Text('Platform commission'), trailing: Text('20%', style: TextStyle(fontWeight: FontWeight.bold)))),
-      const Card(child: ListTile(leading: Icon(Icons.mic), title: Text('Host share'), trailing: Text('80%', style: TextStyle(fontWeight: FontWeight.bold)))),
-      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Example gift revenue split', style: TextStyle(fontWeight: FontWeight.bold)),
+      if (canViewWallets) ...[
+        const Text('Users wallet balances', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        const Text('For every \$100 of eligible net gift revenue:'),
+        Row(children: [
+          Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Total coins'), Text('${_total('coins')}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          ])))),
+          Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Total diamonds'), Text('${_total('diamonds')}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          ])))),
+        ]),
         const SizedBox(height: 8),
-        const Text('Platform: \$20'),
-        const Text('Host: \$80'),
-        const SizedBox(height: 8),
-        Text('Actual payouts must account for payment fees, refunds, taxes and local rules.', style: TextStyle(color: Colors.grey.shade700)),
-      ]))),
-      const Text('This is a read-only preview, not a secured admin system. Real admin access, user moderation, transaction records and payouts need server-side permissions.', style: TextStyle(color: Colors.black54)),
+        FilledButton.tonal.icon(onPressed: loading ? null : _loadWallets, icon: const Icon(Icons.refresh), label: const Text('Refresh balances')),
+        if (loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator())),
+        if (loadError != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text('Wallets could not load: $loadError'))),
+        if (!loading && loadError == null && wallets.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('No wallet records found.'))),
+        ...wallets.map((wallet) => Card(child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.account_balance_wallet)),
+          title: SelectableText(wallet['user_id']?.toString() ?? 'Unknown user'),
+          subtitle: Text('Coins: ${wallet['coins'] ?? 0}   ·   Diamonds: ${wallet['diamonds'] ?? 0}'),
+        ))),
+      ] else ...[
+        const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('This dashboard does not have permission to view every user wallet. Main Admin and Manager can view users’ coin and diamond balances.'))),
+        if (widget.actorRole == 'coin_merchant')
+          const Card(child: ListTile(leading: Icon(Icons.store), title: Text('Coin Merchant'), subtitle: Text('You can appoint Coin Sellers from Role Management.'))),
+        if (widget.actorRole == 'super_admin' || widget.actorRole == 'admin')
+          const Card(child: ListTile(leading: Icon(Icons.business), title: Text('Agency operations'), subtitle: Text('Create agencies and assign Agency Owners in Agency Management.'))),
+      ],
     ]),
   );
 }
-
 
 class HostPage extends StatelessWidget {
   const HostPage({super.key});
