@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'auth_gate.dart';
+import 'auth_gate.dart' show AuthGate;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
