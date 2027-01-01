@@ -2489,7 +2489,7 @@ class _CpPageState extends State<CpPage> {
     try {
       final rows = await Supabase.instance.client.from('cp_relationships')
           .select('id, user_one, user_two, requested_by, status, cp_xp, cp_level, total_cp_coins, updated_at')
-          .or('user_one.eq.\${user.id},user_two.eq.\${user.id}')
+          .or('user_one.eq.${user.id},user_two.eq.${user.id}')
           .order('updated_at', ascending: false);
       if (!mounted) return;
       setState(() { relationships = List<Map<String, dynamic>>.from(rows); loading = false; });
