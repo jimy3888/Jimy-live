@@ -2341,7 +2341,7 @@ class ProfilePage extends StatelessWidget {
     if (!roleLoading && ['main_admin', 'manager', 'coin_merchant', 'super_admin', 'admin'].contains(role))
       Card(child: ListTile(leading: const Icon(Icons.manage_accounts), title: const Text('Role management'), subtitle: const Text('Appoint team members'), trailing: const Icon(Icons.chevron_right), onTap: onRoles)),
     if (!roleLoading && role == 'agency_owner') const MyAgencyProfileCard(),
-    if (!roleLoading && ['super_admin', 'admin', 'agency_owner'].contains(role))
+    if (!roleLoading && ['main_admin', 'super_admin', 'admin', 'agency_owner'].contains(role))
       Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Manage your agency'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
     if (!roleLoading && ['main_admin', 'manager', 'coin_merchant', 'super_admin', 'admin'].contains(role))
       Card(child: ListTile(leading: const Icon(Icons.admin_panel_settings), title: const Text('Admin dashboard'), subtitle: const Text('Platform administration'), trailing: const Icon(Icons.chevron_right), onTap: onAdmin)),
@@ -2459,7 +2459,7 @@ class _AgencyPageState extends State<AgencyPage> {
   bool saving = false;
   String? error;
 
-  bool get canCreate => widget.actorRole == 'super_admin' || widget.actorRole == 'admin';
+  bool get canCreate => widget.actorRole == 'main_admin' || widget.actorRole == 'super_admin' || widget.actorRole == 'admin';
   bool get isOwner => widget.actorRole == 'agency_owner';
 
   @override
@@ -2479,7 +2479,7 @@ class _AgencyPageState extends State<AgencyPage> {
   Future<void> _loadAgency() async {
     setState(() { loading = true; error = null; });
     try {
-      final rows = await Supabase.instance.client.rpc('jimy_my_agency');
+      final rows = await Supabase.instance.client.rpc(canCreate ? 'jimy_my_created_agencies' : 'jimy_my_agency');
       final loaded = List<Map<String, dynamic>>.from(rows);
       List<Map<String, dynamic>> hostRows = [];
       if (isOwner && loaded.isNotEmpty) {
@@ -2552,7 +2552,7 @@ class _AgencyPageState extends State<AgencyPage> {
         if (loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator())),
         if (error != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text('Agency data load nahi hua: $error'))),
         if (canCreate) ...[
-          Text(widget.actorRole == 'super_admin' ? 'Super Admin – Create your agency' : 'Admin – Create your agency', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          Text(widget.actorRole == 'main_admin' ? 'Main Admin – Create agency' : widget.actorRole == 'super_admin' ? 'Super Admin – Create your agency' : 'Admin – Create your agency', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const Text('Apni agency ka naam aur pehle se appointed Agency Owner ka JIMY ID dein.'),
           const SizedBox(height: 12),
           TextField(controller: agencyController, maxLength: 60, decoration: const InputDecoration(labelText: 'Agency name', border: OutlineInputBorder())),
