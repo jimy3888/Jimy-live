@@ -979,7 +979,7 @@ class _RoomPageState extends State<RoomPage> {
                           active: roomSoundOff,
                         ),
                         optionButton(
-                          icon: showChatMessages ? Icons.chat : Icons.chat_off,
+                          icon: showChatMessages ? Icons.chat : Icons.chat_bubble_outline,
                           label: showChatMessages ? 'Hide Messages' : 'Show Messages',
                           onTap: () { setState(() => showChatMessages = !showChatMessages); setSheetState(() {}); },
                           active: showChatMessages,
