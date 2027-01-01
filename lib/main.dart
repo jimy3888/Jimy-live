@@ -2565,8 +2565,8 @@ class _AgencyPageState extends State<AgencyPage> {
           if (!loading && agencies.isEmpty) const Text('Abhi aapki koi agency nahi hai.'),
           ...agencies.map((a) => Card(child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.business)),
-            title: Text('\$a['agency_name'] ?? 'Agency'}'),
-            subtitle: Text('Agency Owner JIMY ID: \$a['agency_owner_id'] ?? '-'}'),
+            title: Text('${a['agency_name'] ?? 'Agency'}'),
+            subtitle: Text('Agency Owner JIMY ID: ${a['agency_owner_id'] ?? '-'}'),
           ))),
         ],
         if (isOwner) ...[
@@ -2574,8 +2574,8 @@ class _AgencyPageState extends State<AgencyPage> {
           if (!loading && agencies.isEmpty) const Card(child: ListTile(title: Text('Abhi aapko koi agency assign nahi hui.'))),
           ...agencies.map((a) => Card(child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.business)),
-            title: Text('\$a['agency_name'] ?? 'My Agency'}'),
-            subtitle: Text('Agency ID: \$a['agency_id'] ?? '-'}'),
+            title: Text('${a['agency_name'] ?? 'My Agency'}'),
+            subtitle: Text('Agency ID: ${a['agency_id'] ?? '-'}'),
           ))),
           if (agencies.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -2588,7 +2588,7 @@ class _AgencyPageState extends State<AgencyPage> {
             if (hosts.isEmpty) const Text('Abhi koi Host add nahi hua.'),
             ...hosts.map((h) => Card(child: ListTile(
               leading: const CircleAvatar(child: Icon(Icons.mic)),
-              title: Text('JIMY ID: \$h['public_id']}'),
+              title: Text('JIMY ID: ${h['public_id']}'),
               subtitle: const Text('Host'),
             ))),
           ],
@@ -2634,8 +2634,8 @@ class _MyAgencyProfileCardState extends State<MyAgencyProfileCard> {
     if (agency == null) return const Card(child: ListTile(leading: Icon(Icons.business), title: Text('No agency assigned yet')));
     return Card(child: ListTile(
       leading: const CircleAvatar(child: Icon(Icons.business)),
-      title: Text('\$agency!['agency_name'] ?? 'My Agency'}'),
-      subtitle: Text('Agency ID: \$agency!['agency_id'] ?? '-'}'),
+      title: Text('${agency!['agency_name'] ?? 'My Agency'}'),
+      subtitle: Text('Agency ID: ${agency!['agency_id'] ?? '-'}'),
       trailing: const Icon(Icons.verified, color: Colors.green),
     ));
   }
