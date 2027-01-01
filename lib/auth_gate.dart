@@ -124,7 +124,54 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     validator: (value) {
                       final email = (value ?? '').trim();
-                      if (!RegExp(r'^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$').hasMatch(email)) {
+                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+).hasMatch(email)) {
+                        return 'Valid email address enter karein';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _password,
+                    obscureText: _hidePassword,
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                        icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
+                      ),
+                    ),
+                    validator: (value) => (value ?? '').length < 6
+                      ? 'Password kam az kam 6 characters ka ho' : null,
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: _busy
+                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Text(_isSignUp ? 'Create account' : 'Log in'),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : () => setState(() => _isSignUp = !_isSignUp),
+                    child: Text(_isSignUp
+                      ? 'Already have an account? Log in'
+                      : 'New here? Create an account'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+).hasMatch(email)) {
                         return 'Valid email address enter karein';
                       }
                       return null;
