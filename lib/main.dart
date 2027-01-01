@@ -1980,7 +1980,7 @@ class _RoomPageState extends State<RoomPage> {
                       crossAxisCount: 5,
                       mainAxisSpacing: 14,
                       crossAxisSpacing: 8,
-                      childAspectRatio: 0.82,
+                      childAspectRatio: 0.52,
                     ),
                     itemBuilder: (context, index) {
                       final seatNumber = index + 1;
@@ -2101,12 +2101,12 @@ class _RoomPageState extends State<RoomPage> {
         ),
         const SizedBox(height: 22),
         Row(children: [
-          const Expanded(child: Text('Room Viewers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-          Text('${onlineRoomUsers.length} online', style: const TextStyle(color: Colors.black54)),
+          const Expanded(child: Text('Room Viewers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white))),
+          Text('${onlineRoomUsers.length} online', style: const TextStyle(color: Colors.white70)),
         ]),
         const SizedBox(height: 8),
         if (onlineRoomUsers.isEmpty)
-          const Text('No other viewers yet.', style: TextStyle(color: Colors.black54))
+          const Text('No other viewers yet.', style: TextStyle(color: Colors.white70))
         else
           Wrap(spacing: 8, runSpacing: 8, children: onlineRoomUsers.map((id) => Chip(
             avatar: const Icon(Icons.person, size: 18),
