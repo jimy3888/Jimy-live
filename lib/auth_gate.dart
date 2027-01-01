@@ -31,6 +31,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _phone = TextEditingController();
   final _otp = TextEditingController();
   bool _isSignUp = true;
+  String _countryCode = '+971';
   bool _otpSent = false;
   bool _busy = false;
 
@@ -42,7 +43,7 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  String get _phoneNumber => _phone.text.trim().replaceAll(' ', '');
+  String get _phoneNumber => '$_countryCode${_phone.text.trim().replaceAll(RegExp(r'[^0-9]'), '').replaceFirst(RegExp(r'^0+'), '')}';
 
   Future<void> _sendOtp() async {
     if (!_formKey.currentState!.validate()) return;
@@ -132,23 +133,51 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 14),
                   ],
-                  TextFormField(
-                    controller: _phone,
-                    enabled: !_otpSent,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Mobile number',
-                      hintText: '+9715XXXXXXXX',
-                      helperText: 'Country code ke saath number likhein',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      final phone = (value ?? '').replaceAll(' ', '');
-                      if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
-                        return 'Country code ke saath valid number enter karein';
-                      }
-                      return null;
-                    },
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 142,
+                        child: DropdownButtonFormField<String>(
+                          value: _countryCode,
+                          decoration: const InputDecoration(
+                            labelText: 'Country',
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 16),
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: '+971', child: Text('UAE (+971)')),
+                            DropdownMenuItem(value: '+92', child: Text('Pakistan (+92)')),
+                            DropdownMenuItem(value: '+91', child: Text('India (+91)')),
+                            DropdownMenuItem(value: '+966', child: Text('Saudi (+966)')),
+                          ],
+                          onChanged: _otpSent ? null : (value) {
+                            if (value != null) setState(() => _countryCode = value);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _phone,
+                          enabled: !_otpSent,
+                          keyboardType: TextInputType.phone,
+                          decoration: const InputDecoration(
+                            labelText: 'Mobile number',
+                            hintText: '5XXXXXXXX',
+                            helperText: 'Country code auto add hoga',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            final digits = (value ?? '').replaceAll(RegExp(r'[^0-9]'), '').replaceFirst(RegExp(r'^0+'), '');
+                            if (digits.length < 7 || digits.length > 12) {
+                              return 'Valid mobile number enter karein';
+                            }
+                            return null;
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                   if (_otpSent) ...[
                     const SizedBox(height: 14),
