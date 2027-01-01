@@ -2570,7 +2570,14 @@ class _AdminPageState extends State<AdminPage> {
           ])))),
         ]),
         const SizedBox(height: 8),
-        FilledButton.tonal.icon(onPressed: loading ? null : _loadWallets, icon: const Icon(Icons.refresh), label: const Text('Refresh balances')),
+        FilledButton.tonal(
+          onPressed: loading ? null : _loadWallets,
+          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.refresh),
+            SizedBox(width: 8),
+            Text('Refresh balances'),
+          ]),
+        ),
         if (loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator())),
         if (loadError != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text('Wallets could not load: $loadError'))),
         if (!loading && loadError == null && wallets.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('No wallet records found.'))),
