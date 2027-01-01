@@ -430,6 +430,9 @@ class _RoomPageState extends State<RoomPage> {
   bool showRoomGiftAnimation = false;
   int currentCapacity = 20;
   Color roomThemeColor = const Color(0xFF6C3483);
+  Color roomAccentColor = const Color(0xFFFFD700);
+  bool neonRoomFrame = true;
+  bool roomDecorationsOn = true;
   String? roomThemeImageUrl;
   Timer? roomThemeRefreshTimer;
   bool uploadingRoomTheme = false;
@@ -995,6 +998,34 @@ class _RoomPageState extends State<RoomPage> {
                           label: 'Room Theme',
                           onTap: isHost ? () { Navigator.pop(sheetContext); _chooseRoomThemePicture(); } : () {},
                           active: roomThemeImageUrl != null,
+                        ),
+                        optionButton(
+                          icon: Icons.palette,
+                          label: 'VIP Frame Colour',
+                          onTap: () async {
+                            const colours = [Color(0xFFFFD700), Color(0xFF00E5FF), Color(0xFFFF4081), Color(0xFFB388FF), Color(0xFF69F0AE), Color(0xFFFFFFFF)];
+                            final selected = await showDialog<Color>(context: context, builder: (dialogContext) => AlertDialog(
+                              title: const Text('Choose decoration colour'),
+                              content: Wrap(spacing: 12, runSpacing: 12, children: colours.map((colour) => InkWell(
+                                onTap: () => Navigator.pop(dialogContext, colour),
+                                child: CircleAvatar(radius: 22, backgroundColor: colour, child: roomAccentColor == colour ? const Icon(Icons.check, color: Colors.black) : null),
+                              )).toList()),
+                            ));
+                            if (selected != null) { setState(() => roomAccentColor = selected); setSheetState(() {}); }
+                          },
+                          active: true,
+                        ),
+                        optionButton(
+                          icon: neonRoomFrame ? Icons.light_mode : Icons.light_mode_outlined,
+                          label: neonRoomFrame ? 'Neon Frame On' : 'Neon Frame Off',
+                          onTap: () { setState(() => neonRoomFrame = !neonRoomFrame); setSheetState(() {}); },
+                          active: neonRoomFrame,
+                        ),
+                        optionButton(
+                          icon: roomDecorationsOn ? Icons.auto_awesome : Icons.star_border,
+                          label: roomDecorationsOn ? 'Decorations On' : 'Decorations Off',
+                          onTap: () { setState(() => roomDecorationsOn = !roomDecorationsOn); setSheetState(() {}); },
+                          active: roomDecorationsOn,
                         ),
                         optionButton(
                           icon: backgroundMusicOn ? Icons.music_note : Icons.music_off,
@@ -1882,12 +1913,14 @@ class _RoomPageState extends State<RoomPage> {
           ListView(padding: const EdgeInsets.all(16), children: [
         Container(
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: roomThemeColor, image: roomThemeImageUrl == null ? null : DecorationImage(image: NetworkImage(roomThemeImageUrl!), fit: BoxFit.cover, onError: (_, __) {}), borderRadius: BorderRadius.circular(18)),
+          decoration: BoxDecoration(color: roomThemeColor, image: roomThemeImageUrl == null ? null : DecorationImage(image: NetworkImage(roomThemeImageUrl!), fit: BoxFit.cover, onError: (_, __) {}), borderRadius: BorderRadius.circular(18), border: Border.all(color: neonRoomFrame ? roomAccentColor : Colors.white24, width: neonRoomFrame ? 2.5 : 1), boxShadow: neonRoomFrame ? [BoxShadow(color: roomAccentColor.withOpacity(0.45), blurRadius: 18, spreadRadius: 1)] : const []),
           child: Column(children: [
             const Icon(Icons.graphic_eq, color: Colors.white, size: 44),
             const SizedBox(height: 8),
-            const Text('JIMY LIVE Lounge', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+            if (roomDecorationsOn) Icon(Icons.auto_awesome, color: roomAccentColor, size: 20),
+            Text(widget.roomName, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, shadows: [Shadow(color: roomAccentColor.withOpacity(0.9), blurRadius: neonRoomFrame ? 16 : 0)])),
             Text('$occupiedCount / ${currentCapacity} seats occupied', style: const TextStyle(color: Colors.white70)),
+            if (roomDecorationsOn) Padding(padding: const EdgeInsets.only(top: 8), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.diamond, color: roomAccentColor, size: 17), const SizedBox(width: 8), Icon(Icons.star, color: roomAccentColor, size: 17), const SizedBox(width: 8), Icon(Icons.favorite, color: roomAccentColor, size: 17)])),
           ]),
         ),
         const SizedBox(height: 42),
