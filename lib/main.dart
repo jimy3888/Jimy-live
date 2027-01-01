@@ -905,10 +905,19 @@ class _RoomPageState extends State<RoomPage> {
       return;
     }
     try {
-      await Supabase.instance.client.from('rooms').update({'capacity': capacity}).eq('id', widget.roomId).eq('host_id', widget.hostId);
+      final updatedRoom = await Supabase.instance.client
+          .from('rooms')
+          .update({'capacity': capacity})
+          .eq('id', widget.roomId)
+          .eq('host_id', widget.hostId)
+          .select('capacity')
+          .single();
+      final savedCapacity = (updatedRoom['capacity'] as num).toInt();
       if (!mounted) return;
-      setState(() => currentCapacity = capacity);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Room seats updated to $capacity.')));
+      setState(() => currentCapacity = savedCapacity);
+      await _loadSeats();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Room seats updated to $savedCapacity.')));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Seat quantity update failed: $error')));
@@ -1911,19 +1920,6 @@ class _RoomPageState extends State<RoomPage> {
       body: Stack(
         children: [
           ListView(padding: const EdgeInsets.all(16), children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: roomThemeColor, image: roomThemeImageUrl == null ? null : DecorationImage(image: NetworkImage(roomThemeImageUrl!), fit: BoxFit.cover, onError: (_, __) {}), borderRadius: BorderRadius.circular(18), border: Border.all(color: neonRoomFrame ? roomAccentColor : Colors.white24, width: neonRoomFrame ? 2.5 : 1), boxShadow: neonRoomFrame ? [BoxShadow(color: roomAccentColor.withOpacity(0.45), blurRadius: 18, spreadRadius: 1)] : const []),
-          child: Column(children: [
-            const Icon(Icons.graphic_eq, color: Colors.white, size: 44),
-            const SizedBox(height: 8),
-            if (roomDecorationsOn) Icon(Icons.auto_awesome, color: roomAccentColor, size: 20),
-            Text(widget.roomName, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, shadows: [Shadow(color: roomAccentColor.withOpacity(0.9), blurRadius: neonRoomFrame ? 16 : 0)])),
-            Text('$occupiedCount / ${currentCapacity} seats occupied', style: const TextStyle(color: Colors.white70)),
-            if (roomDecorationsOn) Padding(padding: const EdgeInsets.only(top: 8), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.diamond, color: roomAccentColor, size: 17), const SizedBox(width: 8), Icon(Icons.star, color: roomAccentColor, size: 17), const SizedBox(width: 8), Icon(Icons.favorite, color: roomAccentColor, size: 17)])),
-          ]),
-        ),
-        const SizedBox(height: 42),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
