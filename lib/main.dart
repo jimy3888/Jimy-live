@@ -2606,6 +2606,7 @@ class MyAgencyProfileCard extends StatefulWidget {
 
 class _MyAgencyProfileCardState extends State<MyAgencyProfileCard> {
   bool loading = true;
+  bool uploading = false;
   Map<String, dynamic>? agency;
 
   @override
@@ -2623,8 +2624,33 @@ class _MyAgencyProfileCardState extends State<MyAgencyProfileCard> {
         agency = list.isEmpty ? null : list.first;
         loading = false;
       });
-    } catch (_) {
+    } catch (e) {
       if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _uploadLogo() async {
+    if (agency == null || uploading) return;
+    try {
+      final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
+      if (picked == null) return;
+      setState(() => uploading = true);
+      final bytes = await picked.readAsBytes();
+      final agencyId = agency!['agency_id'].toString();
+      final ext = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'jpg';
+      final path = '$agencyId/logo.$ext';
+      final storage = Supabase.instance.client.storage.from('agency-logos');
+      await storage.uploadBinary(path, bytes, fileOptions: FileOptions(upsert: true, contentType: picked.mimeType ?? 'image/jpeg'));
+      final url = storage.getPublicUrl(path);
+      await Supabase.instance.client.rpc('jimy_update_agency_logo', params: {'p_logo_url': url});
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Agency logo updated!')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Logo upload failed: $e')));
+    } finally {
+      if (mounted) setState(() => uploading = false);
     }
   }
 
@@ -2632,11 +2658,29 @@ class _MyAgencyProfileCardState extends State<MyAgencyProfileCard> {
   Widget build(BuildContext context) {
     if (loading) return const Card(child: ListTile(leading: Icon(Icons.business), title: Text('Loading agency...')));
     if (agency == null) return const Card(child: ListTile(leading: Icon(Icons.business), title: Text('No agency assigned yet')));
-    return Card(child: ListTile(
-      leading: const CircleAvatar(child: Icon(Icons.business)),
-      title: Text('${agency!['agency_name'] ?? 'My Agency'}'),
-      subtitle: Text('Agency ID: ${agency!['agency_id'] ?? '-'}'),
-      trailing: const Icon(Icons.verified, color: Colors.green),
+    final logo = (agency!['logo_url'] ?? '').toString();
+    final count = (agency!['host_count'] as num?)?.toInt() ?? 0;
+    return Card(child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          CircleAvatar(radius: 30, backgroundImage: logo.isNotEmpty ? NetworkImage(logo) : null,
+            child: logo.isEmpty ? const Icon(Icons.business, size: 30) : null),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${agency!['agency_name'] ?? 'My Agency'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text('Agency ID: ${agency!['agency_id'] ?? '-'}'),
+            const Text('Agency Owner', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w600)),
+          ])),
+          const Icon(Icons.verified, color: Colors.green),
+        ]),
+        const SizedBox(height: 10),
+        Text('Total Hosts: $count'),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(onPressed: uploading ? null : _uploadLogo,
+          icon: uploading ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add_a_photo),
+          label: Text(uploading ? 'Uploading...' : logo.isEmpty ? 'Upload Agency Logo' : 'Change Agency Logo')),
+      ]),
     ));
   }
 }
