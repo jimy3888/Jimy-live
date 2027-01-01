@@ -2223,68 +2223,48 @@ class _RoomPageState extends State<RoomPage> {
             label: Text(loadingRoomAdmins ? 'Loading Room Admins...' : 'Manage Room Admins'),
           ),
         ],
-        if (showChatMessages) ...[
-        const SizedBox(height: 20),
-        const Text('Room Chat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
-        const SizedBox(height: 8),
-        Container(
-          height: 220,
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: const Color(0x553B8A70),
-            border: Border.all(color: const Color(0x66FFE58A)),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: messages.isEmpty
-              ? const Center(child: Text('No messages yet. Start the conversation!'))
-              : ListView.builder(
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) {
-                    final item = messages[index];
-                    final sender = (item['sender_id'] ?? '').toString();
-                    final mine = sender == currentUserId;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              if (!mine) Container(
-                                width: 42, height: 42,
-                                decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFFFFE58A), Color(0xFF9B6A19)]), border: Border.all(color: const Color(0xFFFFE58A), width: 2)),
-                                child: const Icon(Icons.person, color: Color(0xFF075034), size: 25),
-                              ),
-                              if (!mine) const SizedBox(width: 8),
-                              Expanded(child: Align(
-                                alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 310),
-                                  child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
-                                    Row(mainAxisSize: MainAxisSize.min, children: [
-                                      Flexible(child: Text(item['is_welcome'] == true ? 'JIMY LIVE' : (mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}'), maxLines: 1, overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600))),
-                                      const SizedBox(width: 6),
-                                      Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFFFE76A), Color(0xFF00BFA5)]), borderRadius: BorderRadius.circular(12)), child: const Text('VIP', style: TextStyle(color: Color(0xFF06452F), fontSize: 10, fontWeight: FontWeight.bold))),
-                                      const SizedBox(width: 5),
-                                      const Icon(Icons.workspace_premium, color: Color(0xFFFFD86A), size: 19),
-                                    ]),
-                                    Container(
-                                      margin: const EdgeInsets.only(top: 5),
-                                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-                                      decoration: BoxDecoration(
-                                        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF07512B), Color(0xFF063D20), Color(0xFF0B5B32)]),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: const Color(0xFFFFD86A), width: 2),
-                                        boxShadow: const [BoxShadow(color: Color(0x66D9A52B), blurRadius: 7)],
-                                      ),
-                                      child: Text((item['message'] ?? '').toString(), style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.25)),
-                                    ),
-                                  ]),
-                                ),
-                              )),
-                            ]),
-                    );
-                  },
-                ),
-        ),
-        const SizedBox(height: 18),
+        if (showChatMessages && messages.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          ...messages.reversed.take(3).toList().reversed.map((item) {
+            final sender = (item['sender_id'] ?? '').toString();
+            final mine = sender == currentUserId;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+                children: [
+                  if (!mine) const CircleAvatar(
+                    radius: 16,
+                    backgroundColor: Color(0xFFFFD86A),
+                    child: Icon(Icons.person, color: Color(0xFF075034), size: 19),
+                  ),
+                  if (!mine) const SizedBox(width: 6),
+                  Flexible(
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 300),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC06452F),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: const Color(0xFFFFD86A), width: 1.4),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(item['is_welcome'] == true ? 'JIMY LIVE' : (mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}'),
+                            style: const TextStyle(color: Color(0xFFFFE58A), fontSize: 11, fontWeight: FontWeight.bold)),
+                          Text((item['message'] ?? '').toString(),
+                            style: const TextStyle(color: Colors.white, fontSize: 14)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
         ],
           ]),
           if (showRoomGiftAnimation && latestRoomGift != null)
