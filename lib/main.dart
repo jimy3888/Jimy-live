@@ -2535,10 +2535,12 @@ class _AdminPageState extends State<AdminPage> {
   Future<void> _loadWallets() async {
     setState(() { loading = true; loadError = null; });
     try {
-      final rows = await Supabase.instance.client
-          .from('wallets')
-          .select('user_id, coins, diamonds')
-          .order('coins', ascending: false);
+      final rows = widget.actorRole == 'main_admin'
+          ? await Supabase.instance.client
+              .from('wallets')
+              .select('user_id, coins, diamonds')
+              .order('coins', ascending: false)
+          : await Supabase.instance.client.rpc('jimy_manager_wallets');
       if (!mounted) return;
       setState(() {
         wallets = List<Map<String, dynamic>>.from(rows);
