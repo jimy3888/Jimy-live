@@ -2265,7 +2265,6 @@ class _RoomPageState extends State<RoomPage> {
             );
           }),
         ],
-        ],
           ]),
           if (showRoomGiftAnimation && latestRoomGift != null)
             if (latestRoomGift!['gift_group']?.toString().toUpperCase() == 'CP')
