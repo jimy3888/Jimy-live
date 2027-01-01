@@ -1977,22 +1977,43 @@ class _RoomPageState extends State<RoomPage> {
                           final item = messages[messages.length - 1 - index];
                           final sender = (item['sender_id'] ?? '').toString();
                           final mine = sender == currentUserId;
-                          return Align(
-                            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                            child: Container(
-                              margin: const EdgeInsets.symmetric(vertical: 5),
-                              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-                              decoration: BoxDecoration(
-                                color: mine ? const Color(0xFF176B4C) : Colors.white.withOpacity(0.14),
-                                borderRadius: BorderRadius.circular(15),
-                                border: Border.all(color: const Color(0x66FFD85C)),
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              if (!mine) Container(
+                                width: 42, height: 42,
+                                decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFFFFE58A), Color(0xFF9B6A19)]), border: Border.all(color: const Color(0xFFFFE58A), width: 2)),
+                                child: const Icon(Icons.person, color: Color(0xFF075034), size: 25),
                               ),
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text(item['is_welcome'] == true ? 'JIMY LIVE' : (mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}'),
-                                  style: const TextStyle(fontSize: 11, color: Color(0xFFFFE58A), fontWeight: FontWeight.bold)),
-                                Text((item['message'] ?? '').toString(), style: const TextStyle(color: Colors.white, fontSize: 15)),
-                              ]),
-                            ),
+                              if (!mine) const SizedBox(width: 8),
+                              Expanded(child: Align(
+                                alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 310),
+                                  child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
+                                    Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Flexible(child: Text(item['is_welcome'] == true ? 'JIMY LIVE' : (mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600))),
+                                      const SizedBox(width: 6),
+                                      Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFFFE76A), Color(0xFF00BFA5)]), borderRadius: BorderRadius.circular(12)), child: const Text('VIP', style: TextStyle(color: Color(0xFF06452F), fontSize: 10, fontWeight: FontWeight.bold))),
+                                      const SizedBox(width: 5),
+                                      const Icon(Icons.workspace_premium, color: Color(0xFFFFD86A), size: 19),
+                                    ]),
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 5),
+                                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF07512B), Color(0xFF063D20), Color(0xFF0B5B32)]),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: const Color(0xFFFFD86A), width: 2),
+                                        boxShadow: const [BoxShadow(color: Color(0x66D9A52B), blurRadius: 7)],
+                                      ),
+                                      child: Text((item['message'] ?? '').toString(), style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.25)),
+                                    ),
+                                  ]),
+                                ),
+                              )),
+                            ]),
                           );
                         },
                       )),
@@ -2222,24 +2243,43 @@ class _RoomPageState extends State<RoomPage> {
                     final item = messages[index];
                     final sender = (item['sender_id'] ?? '').toString();
                     final mine = sender == currentUserId;
-                    return Align(
-                      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: mine ? const Color(0x663B8A70) : const Color(0x55FFFFFF),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(item['is_welcome'] == true ? 'JIMY LIVE' : (mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}'),
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFFFE58A))),
-                            Text((item['message'] ?? '').toString(), style: const TextStyle(color: Colors.white)),
-                          ],
-                        ),
-                      ),
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              if (!mine) Container(
+                                width: 42, height: 42,
+                                decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFFFFE58A), Color(0xFF9B6A19)]), border: Border.all(color: const Color(0xFFFFE58A), width: 2)),
+                                child: const Icon(Icons.person, color: Color(0xFF075034), size: 25),
+                              ),
+                              if (!mine) const SizedBox(width: 8),
+                              Expanded(child: Align(
+                                alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 310),
+                                  child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
+                                    Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Flexible(child: Text(item['is_welcome'] == true ? 'JIMY LIVE' : (mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600))),
+                                      const SizedBox(width: 6),
+                                      Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFFFE76A), Color(0xFF00BFA5)]), borderRadius: BorderRadius.circular(12)), child: const Text('VIP', style: TextStyle(color: Color(0xFF06452F), fontSize: 10, fontWeight: FontWeight.bold))),
+                                      const SizedBox(width: 5),
+                                      const Icon(Icons.workspace_premium, color: Color(0xFFFFD86A), size: 19),
+                                    ]),
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 5),
+                                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF07512B), Color(0xFF063D20), Color(0xFF0B5B32)]),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: const Color(0xFFFFD86A), width: 2),
+                                        boxShadow: const [BoxShadow(color: Color(0x66D9A52B), blurRadius: 7)],
+                                      ),
+                                      child: Text((item['message'] ?? '').toString(), style: const TextStyle(color: Colors.white, fontSize: 17, height: 1.25)),
+                                    ),
+                                  ]),
+                                ),
+                              )),
+                            ]),
                     );
                   },
                 ),
