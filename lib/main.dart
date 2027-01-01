@@ -126,7 +126,7 @@ class _MainScreenState extends State<MainScreen> {
       GiftsPage(coins: coins, onGift: spendGift),
       const CpPage(),
       WalletPage(coins: coins, diamonds: diamonds, loading: walletLoading, onRefresh: _loadWallet, onGift: spendGift),
-      ProfilePage(name: displayName, gifts: totalGiftCoins, role: userRole, roleLoading: roleLoading, onEdit: _editProfile, onLogout: () async { await Supabase.instance.client.auth.signOut(); }, onHost: () {
+      ProfilePage(name: displayName, gifts: totalGiftCoins, role: userRole, roleLoading: roleLoading, onEdit: _editProfile, onLogout: () async { await Supabase.instance.client.auth.signOut(); }, onCp: () { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CpPage())); }, onHost: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HostPage()));
       }, onAdmin: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
@@ -1341,6 +1341,44 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
+  Future<void> _showRoomCpRequest() async {
+    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    if (currentUserId == null) return;
+    final recipients = occupants.entries
+        .where((entry) => entry.value != currentUserId)
+        .toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    if (recipients.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CP request ke liye doosri occupied seat zaroori hai.')));
+      return;
+    }
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(padding: EdgeInsets.all(16), child: Text('Choose CP Partner', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+          ...recipients.map((entry) => ListTile(
+            leading: const Icon(Icons.favorite, color: Color(0xFFE879B9)),
+            title: Text('Seat ${entry.key}'),
+            subtitle: Text('User ${entry.value.substring(0, entry.value.length > 8 ? 8 : entry.value.length)}'),
+            onTap: () => Navigator.pop(sheetContext, entry.value),
+          )),
+        ],
+      )),
+    );
+    if (selected == null || !mounted) return;
+    try {
+      await Supabase.instance.client.rpc('jimy_cp_send_request', params: {'p_partner_id': selected});
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CP request sent! Partner can accept or reject it from Me > CP.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('CP request failed: $error')));
+    }
+  }
+
   Future<void> _showRoomGiftPanel() async {
     final currentUserId = Supabase.instance.client.auth.currentUser?.id;
     if (currentUserId == null) return;
@@ -2024,6 +2062,7 @@ class _RoomPageState extends State<RoomPage> {
               icon: const Icon(Icons.sports_esports, color: Colors.white, size: 30),
               tooltip: 'Games',
             ),
+            IconButton(onPressed: _showRoomCpRequest, icon: const Icon(Icons.favorite, color: Color(0xFFFFB6D9), size: 29), tooltip: 'CP Request'),
             IconButton(onPressed: _showRoomGiftPanel, icon: const Icon(Icons.card_giftcard, color: Colors.white, size: 32), tooltip: 'Gifts'),
             if (currentUserId == widget.hostId || isRoomAdmin) IconButton(onPressed: _showRoomManagement, icon: const Icon(Icons.tune, color: Colors.white, size: 29), tooltip: 'Room Management'),
           ]),
@@ -2111,13 +2150,14 @@ class _GiftTile extends StatelessWidget {
 }
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key, required this.name, required this.gifts, required this.role, required this.roleLoading, required this.onEdit, required this.onLogout, required this.onHost, required this.onAdmin, required this.onAgency});
+  const ProfilePage({super.key, required this.name, required this.gifts, required this.role, required this.roleLoading, required this.onEdit, required this.onLogout, required this.onCp, required this.onHost, required this.onAdmin, required this.onAgency});
   final String name;
   final int gifts;
   final String? role;
   final bool roleLoading;
   final VoidCallback onEdit;
   final VoidCallback onLogout;
+  final VoidCallback onCp;
   final VoidCallback onHost;
   final VoidCallback onAdmin;
   final VoidCallback onAgency;
@@ -2130,6 +2170,7 @@ class ProfilePage extends StatelessWidget {
     Center(child: Text('$gifts demo gift coins sent', style: const TextStyle(color: Colors.black54))),
     const SizedBox(height: 18),
     Card(child: ListTile(leading: const Icon(Icons.edit), title: const Text('Edit display name'), trailing: const Icon(Icons.chevron_right), onTap: onEdit)),
+    Card(child: ListTile(leading: const Icon(Icons.favorite, color: Color(0xFFE879B9)), title: const Text('My CP'), subtitle: const Text('Partner, requests and CP levels'), trailing: const Icon(Icons.chevron_right), onTap: onCp)),
     if (roleLoading) const Card(child: ListTile(title: Text('Loading account role...'))),
     if (!roleLoading && role == 'host') Card(child: ListTile(leading: const Icon(Icons.mic), title: const Text('Host dashboard'), subtitle: const Text('Manage your host room'), trailing: const Icon(Icons.chevron_right), onTap: onHost)),
     if (!roleLoading && ['main_admin', 'supervisor', 'admin'].contains(role)) ...[
@@ -2279,11 +2320,9 @@ class CpPage extends StatefulWidget {
 }
 
 class _CpPageState extends State<CpPage> {
-  final idController = TextEditingController();
   List<Map<String, dynamic>> relationships = [];
   bool loading = true;
   bool sending = false;
-  String? searchedId;
 
   @override
   void initState() {
@@ -2293,7 +2332,6 @@ class _CpPageState extends State<CpPage> {
 
   @override
   void dispose() {
-    idController.dispose();
     super.dispose();
   }
 
@@ -2311,35 +2349,6 @@ class _CpPageState extends State<CpPage> {
       if (!mounted) return;
       setState(() => loading = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('CP data could not load: $error')));
-    }
-  }
-
-  Future<void> _sendRequest() async {
-    final user = Supabase.instance.client.auth.currentUser;
-    final partnerId = idController.text.trim();
-    final uuidPattern = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
-    if (user == null) return;
-    if (!uuidPattern.hasMatch(partnerId)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter a valid User ID.')));
-      return;
-    }
-    if (partnerId == user.id) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You cannot send a CP request to your own ID.')));
-      return;
-    }
-    setState(() => sending = true);
-    try {
-      await Supabase.instance.client.rpc('jimy_cp_send_request', params: {'p_partner_id': partnerId});
-      if (!mounted) return;
-      idController.clear();
-      setState(() => searchedId = partnerId);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CP request sent successfully!')));
-      await _loadRelationships();
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('CP request failed: $error')));
-    } finally {
-      if (mounted) setState(() => sending = false);
     }
   }
 
@@ -2375,31 +2384,15 @@ class _CpPageState extends State<CpPage> {
             Icon(Icons.favorite, color: Colors.white, size: 42),
             SizedBox(height: 8),
             Text('JIMY LIVE CP', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
-            Text('Send a CP request using your partner User ID', textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
+            Text('Choose your CP partner from an occupied room seat.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white)),
           ]),
         ),
         const SizedBox(height: 18),
-        const Text('Find your CP partner', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        TextField(controller: idController, decoration: const InputDecoration(
-          labelText: 'Partner User ID', hintText: 'Enter full User ID',
-          border: OutlineInputBorder(), prefixIcon: Icon(Icons.person_search),
-        )),
-        const SizedBox(height: 10),
-        FilledButton.icon(
-          onPressed: sending ? null : _sendRequest,
-          icon: sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.favorite),
-          label: Text(sending ? 'Sending...' : 'Send CP Request'),
-        ),
-        if (searchedId != null) Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text('Request sent to User ID: $searchedId', style: const TextStyle(color: Colors.black54)),
-        ),
         const SizedBox(height: 22),
         const Text('My CP Partner', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
         if (loading) const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator())),
         if (!loading && active.isEmpty) const Card(child: Padding(
-          padding: EdgeInsets.all(16), child: Text('No active CP yet. Send a request to get started.'),
+          padding: EdgeInsets.all(16), child: Text('No active CP yet. Join a room and send a CP request from an occupied seat.'),
         )),
         ...active.map((relation) {
           final partner = relation['user_one'] == userId ? relation['user_two'] : relation['user_one'];
