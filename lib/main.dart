@@ -905,14 +905,17 @@ class _RoomPageState extends State<RoomPage> {
       return;
     }
     try {
-      final updatedRoom = await Supabase.instance.client
+      await Supabase.instance.client
           .from('rooms')
           .update({'capacity': capacity})
-          .eq('id', widget.roomId)
+          .eq('id', widget.roomId);
+      final updatedRoom = await Supabase.instance.client
+          .from('rooms')
           .select('capacity')
+          .eq('id', widget.roomId)
           .maybeSingle();
-      if (updatedRoom == null) {
-        throw Exception('Room update was blocked or room was not found. Check room owner and Supabase UPDATE policy.');
+      if (updatedRoom == null || (updatedRoom['capacity'] as num?)?.toInt() != capacity) {
+        throw Exception('Room capacity was not saved. Please apply the room capacity RLS migration in Supabase SQL Editor.');
       }
       final savedCapacity = (updatedRoom['capacity'] as num).toInt();
       if (!mounted) return;
