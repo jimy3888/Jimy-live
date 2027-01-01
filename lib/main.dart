@@ -1352,9 +1352,7 @@ class _RoomPageState extends State<RoomPage> {
         .toList()
       ..sort((a, b) => a.key.compareTo(b.key));
     if (recipients.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No other occupied seat is available for gifting.')),
-      );
+      await _showGiftCatalogue(null);
       return;
     }
     final selectedReceiver = await showModalBottomSheet<String>(
@@ -1386,7 +1384,7 @@ class _RoomPageState extends State<RoomPage> {
     await _showGiftCatalogue(selectedReceiver);
   }
 
-  Future<void> _showGiftCatalogue(String receiverId) async {
+  Future<void> _showGiftCatalogue(String? receiverId) async {
     try {
       final rows = await Supabase.instance.client
           .from('gift_catalog')
@@ -1460,6 +1458,10 @@ class _RoomPageState extends State<RoomPage> {
                                       onTap: () {
                                         Navigator.pop(sheetContext);
                                         if (!mounted) return;
+                                        if (receiverId == null) {
+                                          _showRoomGiftPanel();
+                                          return;
+                                        }
                                         setState(() {
                                           activeComboGift = Map<String, dynamic>.from(gift);
                                           activeComboReceiver = receiverId;
