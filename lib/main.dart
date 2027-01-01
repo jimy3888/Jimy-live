@@ -1924,136 +1924,157 @@ class _RoomPageState extends State<RoomPage> {
           ]),
         ),
         const SizedBox(height: 42),
-        Row(children: [
-          const Expanded(child: Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-          if (loadingSeats || changingSeat)
-            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-          IconButton(onPressed: _loadSeats, icon: const Icon(Icons.refresh), tooltip: 'Refresh seats'),
-        ]),
-        const SizedBox(height: 8),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: currentCapacity,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 5,
-            mainAxisSpacing: 14,
-            crossAxisSpacing: 8,
-            childAspectRatio: 0.82,
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF24152D),
+            image: roomThemeImageUrl == null ? null : DecorationImage(
+              image: NetworkImage(roomThemeImageUrl!),
+              fit: BoxFit.cover,
+              colorFilter: ColorFilter.mode(Colors.black.withOpacity(0.38), BlendMode.darken),
+              onError: (_, __) {},
+            ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: neonRoomFrame ? roomAccentColor : Colors.white24, width: neonRoomFrame ? 2 : 1),
+            boxShadow: neonRoomFrame ? [BoxShadow(color: roomAccentColor.withOpacity(0.35), blurRadius: 16)] : const [],
           ),
-          itemBuilder: (context, index) {
-            final seatNumber = index + 1;
-            final isHostSeat = seatNumber == 1;
-            final occupantId = occupants[seatNumber];
-            final isMine = occupantId != null && occupantId == currentUserId;
-            final isOccupied = occupantId != null;
-            final isLocked = lockedSeats.contains(seatNumber);
-            final canManageSeats = currentUserId == widget.hostId || isRoomAdmin;
-            final label = isMine
-                ? 'You'
-                : isOccupied
-                    ? (isHostSeat ? 'Host' : 'Occupied')
-                    : isHostSeat
-                        ? 'Seat 1'
-                        : 'Seat $seatNumber';
-            final canSelectSeat = (!isOccupied || isMine) && !isLocked;
-            final canSelectHostSeat = !isHostSeat || currentUserId == widget.hostId || isRoomAdmin;
-            return InkWell(
-              borderRadius: BorderRadius.circular(40),
-              onTap: !canSelectSeat || !canSelectHostSeat ? null : () => _takeSeat(seatNumber),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Stack(
-                  alignment: Alignment.center,
-                  clipBehavior: Clip.none,
-                  children: [
-                    CircleAvatar(
-                      radius: 29,
-                      backgroundColor: isLocked
-                          ? Colors.blueGrey
-                          : isHostSeat
-                              ? const Color(0xFF8E44AD)
-                              : isMine
-                              ? Colors.green
-                              : isOccupied
-                                  ? Colors.orange
-                                  : Colors.black12,
-                      child: Icon(
-                        isLocked ? Icons.lock : isHostSeat ? Icons.star : isMine ? Icons.person : isOccupied ? Icons.person : Icons.add,
-                        size: 27,
-                        color: isOccupied || isHostSeat || isLocked ? Colors.white : Colors.black45,
-                      ),
-                    ),
-                    if (occupantId != null && activeSeatEmojis.containsKey(occupantId))
-                      Positioned(
-                        top: -29 * 0.25,
-                        child: TweenAnimationBuilder<double>(
-                          key: ValueKey('${occupantId}-${activeSeatEmojis[occupantId]}'),
-                          tween: Tween(begin: 0.35, end: 1),
-                          duration: const Duration(milliseconds: 350),
-                          curve: Curves.elasticOut,
-                          builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-                          child: Image.network(
-                            seatEmojiGifUrls[activeSeatEmojis[occupantId]!] ?? '',
-                            width: 29 * 1.75,
-                            height: 29 * 1.75,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => Text(activeSeatEmojis[occupantId]!, style: const TextStyle(fontSize: 30)),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, fontWeight: isHostSeat || isMine ? FontWeight.bold : FontWeight.normal)),
-                if (isOccupied && (roomDiamondsReceived[occupantId] ?? 0) > 0)
-                  Text('💎 ${roomDiamondsReceived[occupantId]}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF873E9B))),
-                if (isOccupied && (currentUserId == widget.hostId || isRoomAdmin) && occupantId != widget.hostId)
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(width: 30, height: 28),
-                    padding: EdgeInsets.zero,
-                    tooltip: (micMutedUsers[occupantId] ?? false) ? 'Unmute user' : 'Mute user',
-                    onPressed: () => _setUserMic(occupantId!, !(micMutedUsers[occupantId] ?? false)),
-                    icon: Icon((micMutedUsers[occupantId] ?? false) ? Icons.mic_off : Icons.mic, size: 18,
-                      color: (micMutedUsers[occupantId] ?? false) ? Colors.red : Colors.green),
-                  ),
-                if (!isHostSeat && canManageSeats)
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 0,
-                    children: [
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints.tightFor(width: 30, height: 26),
-                        padding: EdgeInsets.zero,
-                        tooltip: isLocked ? 'Unlock seat' : 'Lock seat',
-                        onPressed: isOccupied ? null : () => _setSeatLock(seatNumber, !isLocked),
-                        icon: Icon(isLocked ? Icons.lock_open : Icons.lock_outline, size: 17,
-                          color: isLocked ? Colors.orange : Colors.blueGrey),
-                      ),
-                      if (isOccupied && occupantId != widget.hostId)
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints.tightFor(width: 30, height: 26),
-                          padding: EdgeInsets.zero,
-                          tooltip: 'Free seat',
-                          onPressed: () => _freeRoomSeat(seatNumber),
-                          icon: const Icon(Icons.person_remove_alt_1, size: 17, color: Colors.red),
-                        ),
-                    ],
-                  ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                const Expanded(child: Text('Seats', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white))),
+                if (loadingSeats || changingSeat)
+                  const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                IconButton(onPressed: _loadSeats, icon: const Icon(Icons.refresh, color: Colors.white), tooltip: 'Refresh seats'),
               ]),
-            );
-          },
-        ),
+              const SizedBox(height: 8),
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: currentCapacity,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 5,
+                      mainAxisSpacing: 14,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 0.82,
+                    ),
+                    itemBuilder: (context, index) {
+                      final seatNumber = index + 1;
+                      final isHostSeat = seatNumber == 1;
+                      final occupantId = occupants[seatNumber];
+                      final isMine = occupantId != null && occupantId == currentUserId;
+                      final isOccupied = occupantId != null;
+                      final isLocked = lockedSeats.contains(seatNumber);
+                      final canManageSeats = currentUserId == widget.hostId || isRoomAdmin;
+                      final label = isMine
+                          ? 'You'
+                          : isOccupied
+                              ? (isHostSeat ? 'Host' : 'Occupied')
+                              : isHostSeat
+                                  ? 'Seat 1'
+                                  : 'Seat $seatNumber';
+                      final canSelectSeat = (!isOccupied || isMine) && !isLocked;
+                      final canSelectHostSeat = !isHostSeat || currentUserId == widget.hostId || isRoomAdmin;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(40),
+                        onTap: !canSelectSeat || !canSelectHostSeat ? null : () => _takeSeat(seatNumber),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Stack(
+                            alignment: Alignment.center,
+                            clipBehavior: Clip.none,
+                            children: [
+                              CircleAvatar(
+                                radius: 29,
+                                backgroundColor: isLocked
+                                    ? Colors.blueGrey
+                                    : isHostSeat
+                                        ? const Color(0xFF8E44AD)
+                                        : isMine
+                                            ? Colors.green
+                                            : isOccupied
+                                                ? Colors.orange
+                                                : Colors.white24,
+                                child: Icon(
+                                  isLocked ? Icons.lock : isHostSeat ? Icons.star : isMine ? Icons.person : isOccupied ? Icons.person : Icons.add,
+                                  size: 27,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              if (occupantId != null && activeSeatEmojis.containsKey(occupantId))
+                                Positioned(
+                                  top: -29 * 0.25,
+                                  child: TweenAnimationBuilder<double>(
+                                    key: ValueKey('${occupantId}-${activeSeatEmojis[occupantId]}'),
+                                    tween: Tween(begin: 0.35, end: 1),
+                                    duration: const Duration(milliseconds: 350),
+                                    curve: Curves.elasticOut,
+                                    builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                                    child: Image.network(
+                                      seatEmojiGifUrls[activeSeatEmojis[occupantId]!] ?? '',
+                                      width: 29 * 1.75,
+                                      height: 29 * 1.75,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) => Text(activeSeatEmojis[occupantId]!, style: const TextStyle(fontSize: 30)),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11, fontWeight: isHostSeat || isMine ? FontWeight.bold : FontWeight.normal, color: Colors.white)),
+                          if (isOccupied && (roomDiamondsReceived[occupantId] ?? 0) > 0)
+                            Text('💎 ${roomDiamondsReceived[occupantId]}',
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF8BE9FF))),
+                          if (isOccupied && (currentUserId == widget.hostId || isRoomAdmin) && occupantId != widget.hostId)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints.tightFor(width: 30, height: 28),
+                              padding: EdgeInsets.zero,
+                              tooltip: (micMutedUsers[occupantId] ?? false) ? 'Unmute user' : 'Mute user',
+                              onPressed: () => _setUserMic(occupantId!, !(micMutedUsers[occupantId] ?? false)),
+                              icon: Icon((micMutedUsers[occupantId] ?? false) ? Icons.mic_off : Icons.mic, size: 18,
+                                color: (micMutedUsers[occupantId] ?? false) ? Colors.red : Colors.green),
+                            ),
+                          if (!isHostSeat && canManageSeats)
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 0,
+                              children: [
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(width: 30, height: 26),
+                                  padding: EdgeInsets.zero,
+                                  tooltip: isLocked ? 'Unlock seat' : 'Lock seat',
+                                  onPressed: isOccupied ? null : () => _setSeatLock(seatNumber, !isLocked),
+                                  icon: Icon(isLocked ? Icons.lock_open : Icons.lock_outline, size: 17,
+                                    color: isLocked ? Colors.orange : Colors.white),
+                                ),
+                                if (isOccupied && occupantId != widget.hostId)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints.tightFor(width: 30, height: 26),
+                                    padding: EdgeInsets.zero,
+                                    tooltip: 'Free seat',
+                                    onPressed: () => _freeRoomSeat(seatNumber),
+                                    icon: const Icon(Icons.person_remove_alt_1, size: 17, color: Colors.red),
+                                  ),
+                              ],
+                            ),
+                        ]),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 22),
         Row(children: [
           const Expanded(child: Text('Room Viewers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
           Text('${onlineRoomUsers.length} online', style: const TextStyle(color: Colors.black54)),
