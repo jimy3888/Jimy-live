@@ -142,17 +142,14 @@ class _MainScreenState extends State<MainScreen> {
           child: Chip(avatar: const Icon(Icons.monetization_on, color: Colors.amber), label: Text(walletLoading ? '...' : '$coins')),
         )],
       ),
-      body: pages[tab],
+      body: tab == 0 ? pages[0] : tab == 1 ? pages[1] : pages[5],
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (value) => setState(() => tab = value),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.mic_none), selectedIcon: Icon(Icons.mic), label: 'Rooms'),
-          NavigationDestination(icon: Icon(Icons.card_giftcard), selectedIcon: Icon(Icons.card_giftcard), label: 'Gifts'),
-          NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'CP'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Me'),
         ],
       ),
     );
