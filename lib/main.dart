@@ -1896,19 +1896,22 @@ class _RoomPageState extends State<RoomPage> {
     final occupiedCount = occupants.length;
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: const Color(0xFF064B36),
+        foregroundColor: const Color(0xFFFFE58A),
+        elevation: 0,
         titleSpacing: 0,
         title: Row(
           children: [
-            const CircleAvatar(
-              radius: 19,
-              backgroundColor: Color(0xFF873E9B),
-              child: Icon(Icons.graphic_eq, color: Colors.white, size: 22),
+            Container(
+              width: 39, height: 39,
+              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFFD86A), width: 2), color: const Color(0xFF0B6546)),
+              child: const Icon(Icons.graphic_eq, color: Color(0xFFFFE58A), size: 22),
             ),
             const SizedBox(width: 9),
             Expanded(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                Text('🪙 $totalRoomGiftCoins total gifting coins', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w600)),
+                Text(widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                Text('🪙 $totalRoomGiftCoins total gifting coins', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Color(0xFFFFE58A), fontWeight: FontWeight.w600)),
               ]),
             ),
           ],
@@ -1924,11 +1927,28 @@ class _RoomPageState extends State<RoomPage> {
       ),
       body: Stack(
         children: [
-          ListView(padding: const EdgeInsets.all(16), children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF063D2E), Color(0xFF08704B), Color(0xFF022D24)],
+                ),
+                image: roomThemeImageUrl == null ? null : DecorationImage(
+                  image: NetworkImage(roomThemeImageUrl!),
+                  fit: BoxFit.cover,
+                  colorFilter: ColorFilter.mode(Colors.black.withOpacity(0.34), BlendMode.darken),
+                  onError: (_, __) {},
+                ),
+              ),
+            ),
+          ),
+          ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 16), children: [
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
           decoration: BoxDecoration(
-            color: const Color(0xFF24152D),
+            color: Colors.black.withOpacity(0.10),
             image: roomThemeImageUrl == null ? null : DecorationImage(
               image: NetworkImage(roomThemeImageUrl!),
               fit: BoxFit.cover,
@@ -1936,8 +1956,8 @@ class _RoomPageState extends State<RoomPage> {
               onError: (_, __) {},
             ),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: neonRoomFrame ? roomAccentColor : Colors.white24, width: neonRoomFrame ? 2 : 1),
-            boxShadow: neonRoomFrame ? [BoxShadow(color: roomAccentColor.withOpacity(0.35), blurRadius: 16)] : const [],
+            border: Border.all(color: neonRoomFrame ? const Color(0xFFFFD85C) : Colors.white24, width: neonRoomFrame ? 1.6 : 1),
+            boxShadow: neonRoomFrame ? [const BoxShadow(color: Color(0x66FFD85C), blurRadius: 15)] : const [],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1987,21 +2007,19 @@ class _RoomPageState extends State<RoomPage> {
                             alignment: Alignment.center,
                             clipBehavior: Clip.none,
                             children: [
-                              CircleAvatar(
-                                radius: 29,
-                                backgroundColor: isLocked
-                                    ? Colors.blueGrey
-                                    : isHostSeat
-                                        ? const Color(0xFF8E44AD)
-                                        : isMine
-                                            ? Colors.green
-                                            : isOccupied
-                                                ? Colors.orange
-                                                : Colors.white24,
+                              Container(
+                                width: 58,
+                                height: 58,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: isLocked ? const Color(0xFF35574B) : const Color(0xFF0B5B40).withOpacity(0.78),
+                                  border: Border.all(color: const Color(0xFFFFD85C), width: 2.2),
+                                  boxShadow: const [BoxShadow(color: Color(0x66FFD85C), blurRadius: 8, spreadRadius: 1)],
+                                ),
                                 child: Icon(
-                                  isLocked ? Icons.lock : isHostSeat ? Icons.star : isMine ? Icons.person : isOccupied ? Icons.person : Icons.add,
-                                  size: 27,
-                                  color: Colors.white,
+                                  isLocked ? Icons.lock : isOccupied ? Icons.person : Icons.chair_alt,
+                                  size: 30,
+                                  color: const Color(0xFFFFE58A),
                                 ),
                               ),
                               if (occupantId != null && activeSeatEmojis.containsKey(occupantId))
@@ -2025,8 +2043,14 @@ class _RoomPageState extends State<RoomPage> {
                             ],
                           ),
                           const SizedBox(height: 5),
-                          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11, fontWeight: isHostSeat || isMine ? FontWeight.bold : FontWeight.normal, color: Colors.white)),
+                          Text(isOccupied ? label : 'No.$seatNumber', maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                          Container(
+                            margin: const EdgeInsets.only(top: 3),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                            decoration: BoxDecoration(color: Colors.white.withOpacity(0.18), borderRadius: BorderRadius.circular(12)),
+                            child: const Text('❤️ 0', style: TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.w600)),
+                          ),
                           if (isOccupied && (roomDiamondsReceived[occupantId] ?? 0) > 0)
                             Text('💎 ${roomDiamondsReceived[occupantId]}',
                               maxLines: 1, overflow: TextOverflow.ellipsis,
