@@ -449,6 +449,7 @@ class _RoomPageState extends State<RoomPage> {
   bool showChatMessages = true;
   bool chatPanelOpen = false;
   bool roomPeoplePanelOpen = false;
+  bool roomAdminTabSelected = false;
   final DateTime chatJoinedAt = DateTime.now().toUtc();
 
   @override
@@ -1962,32 +1963,49 @@ class _RoomPageState extends State<RoomPage> {
                   padding: const EdgeInsets.fromLTRB(12, 42, 12, 12),
                   child: SizedBox(
                     height: 132,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Viewers • ${onlineRoomUsers.length}', style: const TextStyle(color: Color(0xFFFFE58A), fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 7),
-                          Expanded(child: SingleChildScrollView(child: Wrap(spacing: 5, runSpacing: 5, children: onlineRoomUsers.map((id) => Chip(
-                            visualDensity: VisualDensity.compact,
-                            avatar: const Icon(Icons.person, size: 16),
-                            label: Text(id == currentUserId ? 'You' : 'User ${id.length > 6 ? id.substring(0, 6) : id}', style: const TextStyle(fontSize: 11)),
-                          )).toList()))),
-                        ])),
-                        Container(width: 1, margin: const EdgeInsets.symmetric(horizontal: 10), color: const Color(0x66FFE58A)),
-                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Text('Room Admin', style: TextStyle(color: Color(0xFFFFE58A), fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 7),
-                          if (currentUserId == widget.hostId || isRoomAdmin)
-                            OutlinedButton.icon(
-                              onPressed: loadingRoomAdmins ? null : _showRoomAdminManager,
-                              icon: const Icon(Icons.admin_panel_settings, size: 17),
-                              label: const Text('Manage Admins', style: TextStyle(fontSize: 11)),
-                              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFFFFD86A))),
-                            )
-                          else
-                            const Text('Host managed', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                        ])),
+                        Row(children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setState(() => roomAdminTabSelected = false),
+                              child: Text('Viewers • ${onlineRoomUsers.length}',
+                                style: TextStyle(color: roomAdminTabSelected ? Colors.white70 : const Color(0xFFFFE58A), fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => setState(() => roomAdminTabSelected = true),
+                            child: Text('Room Admin  ›',
+                              style: TextStyle(color: roomAdminTabSelected ? const Color(0xFFFFE58A) : Colors.white70, fontWeight: FontWeight.bold)),
+                          ),
+                        ]),
+                        const SizedBox(height: 5),
+                        Expanded(
+                          child: roomAdminTabSelected
+                            ? Align(
+                                alignment: Alignment.centerLeft,
+                                child: (currentUserId == widget.hostId || isRoomAdmin)
+                                  ? OutlinedButton.icon(
+                                      onPressed: loadingRoomAdmins ? null : _showRoomAdminManager,
+                                      icon: const Icon(Icons.admin_panel_settings, size: 17),
+                                      label: Text(loadingRoomAdmins ? 'Loading...' : 'Manage Room Admins'),
+                                      style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFFFFD86A))),
+                                    )
+                                  : const Text('Host managed', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                              )
+                            : SingleChildScrollView(
+                                child: Wrap(
+                                  spacing: 5,
+                                  runSpacing: 5,
+                                  children: onlineRoomUsers.map((id) => Chip(
+                                    visualDensity: VisualDensity.compact,
+                                    avatar: const Icon(Icons.person, size: 16),
+                                    label: Text(id == currentUserId ? 'You' : 'User ${id.length > 6 ? id.substring(0, 6) : id}', style: const TextStyle(fontSize: 11)),
+                                  )).toList(),
+                                ),
+                              ),
+                        ),
                       ],
                     ),
                   ),
