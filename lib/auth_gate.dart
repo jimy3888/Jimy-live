@@ -11,9 +11,7 @@ class AuthGate extends StatelessWidget {
     return StreamBuilder<AuthState>(
       stream: client.auth.onAuthStateChange,
       builder: (context, snapshot) {
-        if (client.auth.currentSession != null) {
-          return home;
-        }
+        if (client.auth.currentSession != null) return home;
         return const AuthScreen();
       },
     );
@@ -30,55 +28,71 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _email = TextEditingController();
-  final _password = TextEditingController();
+  final _phone = TextEditingController();
+  final _otp = TextEditingController();
   bool _isSignUp = true;
+  bool _otpSent = false;
   bool _busy = false;
-  bool _hidePassword = true;
 
   @override
   void dispose() {
     _name.dispose();
-    _email.dispose();
-    _password.dispose();
+    _phone.dispose();
+    _otp.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  String get _phoneNumber => _phone.text.trim().replaceAll(' ', '');
+
+  Future<void> _sendOtp() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
-      final auth = Supabase.instance.client.auth;
-      if (_isSignUp) {
-        final result = await auth.signUp(
-          email: _email.text.trim(),
-          password: _password.text,
-          data: {'display_name': _name.text.trim()},
-        );
-        if (!mounted) return;
-        if (result.session == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Account created. Please check your email to confirm, then log in.')),
-          );
-          setState(() => _isSignUp = false);
-        }
-      } else {
-        await auth.signInWithPassword(
-          email: _email.text.trim(),
-          password: _password.text,
-        );
-      }
+      await Supabase.instance.client.auth.signInWithOtp(
+        phone: _phoneNumber,
+        shouldCreateUser: _isSignUp,
+        data: _isSignUp ? {'display_name': _name.text.trim()} : null,
+      );
+      if (!mounted) return;
+      setState(() => _otpSent = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('SMS OTP sent. Apna phone verify karein.')),
+      );
     } on AuthException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.message)),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Something went wrong. Please try again.')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('OTP send nahi hua: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _verifyOtp() async {
+    final token = _otp.text.trim();
+    if (token.length < 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('SMS mein aaya hua OTP enter karein.')),
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await Supabase.instance.client.auth.verifyOTP(
+        phone: _phoneNumber,
+        token: token,
+        type: OtpType.sms,
+      );
+    } on AuthException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Phone verify nahi hua: $error')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -103,10 +117,13 @@ class _AuthScreenState extends State<AuthScreen> {
                   const Text('JIMY LIVE', textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
-                  Text(_isSignUp ? 'Create your account' : 'Welcome back',
-                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
+                  Text(
+                    _otpSent ? 'Verify your mobile number' : (_isSignUp ? 'Create your account' : 'Welcome back'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 18),
+                  ),
                   const SizedBox(height: 28),
-                  if (_isSignUp) ...[
+                  if (_isSignUp && !_otpSent) ...[
                     TextFormField(
                       controller: _name,
                       textCapitalization: TextCapitalization.words,
@@ -116,39 +133,56 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 14),
                   ],
                   TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email address', border: OutlineInputBorder()),
-                    validator: (value) => value == null || !value.contains('@') ? 'Enter a valid email' : null,
+                    controller: _phone,
+                    enabled: !_otpSent,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Mobile number',
+                      hintText: '+9715XXXXXXXX',
+                      helperText: 'Country code ke saath number likhein',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) {
+                      final phone = (value ?? '').replaceAll(' ', '');
+                      if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
+                        return 'Country code ke saath valid number enter karein';
+                      }
+                      return null;
+                    },
                   ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: _hidePassword,
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        onPressed: () => setState(() => _hidePassword = !_hidePassword),
-                        icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
+                  if (_otpSent) ...[
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _otp,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      decoration: const InputDecoration(
+                        labelText: 'SMS OTP',
+                        hintText: 'Enter verification code',
+                        border: OutlineInputBorder(),
                       ),
                     ),
-                    validator: (value) => value == null || value.length < 6 ? 'Password must be at least 6 characters' : null,
-                  ),
+                  ],
                   const SizedBox(height: 20),
                   FilledButton(
-                    onPressed: _busy ? null : _submit,
+                    onPressed: _busy ? null : (_otpSent ? _verifyOtp : _sendOtp),
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: _busy
                         ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(_isSignUp ? 'Create account' : 'Log in'),
+                        : Text(_otpSent ? 'Verify and continue' : (_isSignUp ? 'Create account with mobile' : 'Send login OTP')),
                     ),
                   ),
-                  TextButton(
-                    onPressed: _busy ? null : () => setState(() => _isSignUp = !_isSignUp),
-                    child: Text(_isSignUp ? 'Already have an account? Log in' : 'New here? Create an account'),
-                  ),
+                  if (_otpSent)
+                    TextButton(
+                      onPressed: _busy ? null : () => setState(() { _otpSent = false; _otp.clear(); }),
+                      child: const Text('Change mobile number'),
+                    )
+                  else
+                    TextButton(
+                      onPressed: _busy ? null : () => setState(() => _isSignUp = !_isSignUp),
+                      child: Text(_isSignUp ? 'Already have an account? Log in' : 'New here? Create an account'),
+                    ),
                 ],
               ),
             ),
