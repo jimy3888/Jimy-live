@@ -2638,9 +2638,11 @@ class _MyAgencyProfileCardState extends State<MyAgencyProfileCard> {
       final bytes = await picked.readAsBytes();
       final agencyId = agency!['agency_id'].toString();
       final ext = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'jpg';
-      final path = '$agencyId/logo.$ext';
+      // Use a unique object path for every logo change to avoid CDN caching
+      // and avoid requiring UPDATE permission on an existing Storage object.
+      final path = '$agencyId/logo_${DateTime.now().millisecondsSinceEpoch}.$ext';
       final storage = Supabase.instance.client.storage.from('agency-logos');
-      await storage.uploadBinary(path, bytes, fileOptions: FileOptions(upsert: true, contentType: picked.mimeType ?? 'image/jpeg'));
+      await storage.uploadBinary(path, bytes, fileOptions: FileOptions(upsert: false, contentType: picked.mimeType ?? 'image/jpeg'));
       final url = storage.getPublicUrl(path);
       await Supabase.instance.client.rpc('jimy_update_agency_logo', params: {'p_logo_url': url});
       await _load();
