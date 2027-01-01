@@ -2362,6 +2362,8 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
   final userIdController = TextEditingController();
   String? selectedRole;
   bool saving = false;
+  bool loadingMembers = false;
+  List<Map<String, dynamic>> roleMembers = [];
 
   List<String> get allowedRoles {
     switch (widget.actorRole) {
@@ -2375,9 +2377,60 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.actorRole == 'main_admin') _loadRoleMembers();
+  }
+
+  @override
   void dispose() {
     userIdController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadRoleMembers() async {
+    setState(() => loadingMembers = true);
+    try {
+      final rows = await Supabase.instance.client.rpc('jimy_main_admin_role_members');
+      if (!mounted) return;
+      setState(() {
+        roleMembers = List<Map<String, dynamic>>.from(rows);
+        loadingMembers = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => loadingMembers = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Team list load nahi hui: $error')));
+    }
+  }
+
+  Future<void> _removeRole(Map<String, dynamic> member) async {
+    final id = (member['public_id'] as num).toInt();
+    final role = (member['role'] ?? '').toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove role?'),
+        content: Text('JIMY ID $id ka $role role remove ho jayega aur account normal Host ban jayega. Account, coins aur diamonds safe rahenge.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Remove role')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => saving = true);
+    try {
+      await Supabase.instance.client.rpc('jimy_remove_role_by_public_id', params: {'p_public_id': id});
+      await _loadRoleMembers();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('JIMY ID $id ab normal Host hai.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Role remove nahi hua: $error')));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   Future<void> _appoint() async {
@@ -2400,6 +2453,7 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Role assigned: $selectedRole')));
       userIdController.clear();
       setState(() => selectedRole = null);
+      if (widget.actorRole == 'main_admin') await _loadRoleMembers();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Role assignment failed: $error')));
@@ -2435,12 +2489,38 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
         icon: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.person_add),
         label: Text(saving ? 'Saving...' : 'Appoint role'),
       ),
+      if (widget.actorRole == 'main_admin') ...[
+        const SizedBox(height: 24),
+        const Text('Remove Manager / Super Admin / Admin', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const Text('Role remove karne par user normal Host ban jayega. Account aur wallet safe rahenge.'),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: loadingMembers ? null : _loadRoleMembers,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Refresh team list'),
+        ),
+        if (loadingMembers) const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
+        if (!loadingMembers && roleMembers.isEmpty)
+          const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('Koi Manager, Super Admin ya Admin appointed nahi hai.'))),
+        ...roleMembers.map((member) {
+          final id = (member['public_id'] as num).toInt();
+          final role = (member['role'] ?? '').toString();
+          return Card(child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.manage_accounts)),
+            title: Text('JIMY ID: $id'),
+            subtitle: Text(role.replaceAll('_', ' ').toUpperCase()),
+            trailing: TextButton(
+              onPressed: saving ? null : () => _removeRole(member),
+              child: const Text('Remove'),
+            ),
+          ));
+        }),
+      ],
       const SizedBox(height: 14),
-      const Text('Appointment permissions are checked again securely by Supabase. A user cannot appoint roles outside their authority.', style: TextStyle(color: Colors.black54)),
+      const Text('Appointment and removal permissions are checked securely by Supabase.', style: TextStyle(color: Colors.black54)),
     ]),
   );
 }
-
 
 class AgencyPage extends StatefulWidget {
   const AgencyPage({super.key, required this.actorRole});
