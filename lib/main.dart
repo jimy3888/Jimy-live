@@ -2689,7 +2689,7 @@ class _AgencyPageState extends State<AgencyPage> {
           ...agencies.map((a) => Card(child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.business)),
             title: Text('${a['agency_name'] ?? 'Agency'}'),
-            subtitle: Text('Agency Owner JIMY ID: ${a['agency_owner_id'] ?? '-'}'),
+            subtitle: Text('Agency UID: ${a['agency_uid'] ?? '-'}  •  Owner JIMY ID: ${a['agency_owner_id'] ?? '-'}'),
             trailing: widget.actorRole == 'super_admin'
                 ? IconButton(
                     tooltip: 'Remove agency',
@@ -2705,7 +2705,7 @@ class _AgencyPageState extends State<AgencyPage> {
           ...agencies.map((a) => Card(child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.business)),
             title: Text('${a['agency_name'] ?? 'My Agency'}'),
-            subtitle: Text('Agency ID: ${a['agency_id'] ?? '-'}'),
+            subtitle: Text('Agency UID: ${a['agency_uid'] ?? '-'}'),
           ))),
           if (agencies.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -2801,7 +2801,7 @@ class _MyAgencyProfileCardState extends State<MyAgencyProfileCard> {
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${agency!['agency_name'] ?? 'My Agency'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-            Text('Agency ID: ${agency!['agency_id'] ?? '-'}'),
+            Text('Agency UID: ${agency!['agency_uid'] ?? '-'}'),
             const Text('Agency Owner', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w600)),
           ])),
           const Icon(Icons.verified, color: Colors.green),
