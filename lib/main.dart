@@ -1955,7 +1955,7 @@ class _RoomPageState extends State<RoomPage> {
             child: IgnorePointer(
               ignoring: !chatPanelOpen,
               child: Material(
-                color: const Color(0xF20B3026),
+                color: const Color(0xD90B3026),
                 child: SafeArea(child: Column(children: [
                   GestureDetector(
                     onVerticalDragEnd: (_) => setState(() => chatPanelOpen = false),
@@ -2204,14 +2204,14 @@ class _RoomPageState extends State<RoomPage> {
         ],
         if (showChatMessages) ...[
         const SizedBox(height: 20),
-        const Text('Room Chat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const Text('Room Chat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
         const SizedBox(height: 8),
         Container(
           height: 220,
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: Colors.black12),
+            color: const Color(0x553B8A70),
+            border: Border.all(color: const Color(0x66FFE58A)),
             borderRadius: BorderRadius.circular(14),
           ),
           child: messages.isEmpty
@@ -2228,15 +2228,15 @@ class _RoomPageState extends State<RoomPage> {
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                         decoration: BoxDecoration(
-                          color: mine ? const Color(0xFFEADCF0) : const Color(0xFFF1F1F1),
+                          color: mine ? const Color(0x663B8A70) : const Color(0x55FFFFFF),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(item['is_welcome'] == true ? 'JIMY LIVE' : (mine ? 'You' : 'User ${sender.length > 6 ? sender.substring(0, 6) : sender}'),
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
-                            Text((item['message'] ?? '').toString()),
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFFFE58A))),
+                            Text((item['message'] ?? '').toString(), style: const TextStyle(color: Colors.white)),
                           ],
                         ),
                       ),
