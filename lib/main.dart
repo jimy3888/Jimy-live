@@ -1933,7 +1933,7 @@ class _RoomPageState extends State<RoomPage> {
                 gradient: const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xFF063D2E), Color(0xFF08704B), Color(0xFF022D24)],
+                  colors: [Color(0xFF160B2B), Color(0xFF32104F), Color(0xFF090D25)],
                 ),
                 image: roomThemeImageUrl == null ? null : DecorationImage(
                   image: NetworkImage(roomThemeImageUrl!),
