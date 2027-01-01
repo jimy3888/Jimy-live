@@ -448,6 +448,7 @@ class _RoomPageState extends State<RoomPage> {
   bool roomSoundOff = false;
   bool showChatMessages = true;
   bool chatPanelOpen = false;
+  bool roomPeoplePanelOpen = false;
   final DateTime chatJoinedAt = DateTime.now().toUtc();
 
   @override
@@ -1946,6 +1947,74 @@ class _RoomPageState extends State<RoomPage> {
             ),
           ),
           AnimatedPositioned(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            left: 0,
+            right: 0,
+            top: roomPeoplePanelOpen ? 0 : -190,
+            child: Material(
+              color: const Color(0xEE064B36),
+              elevation: 10,
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 42, 12, 12),
+                  child: SizedBox(
+                    height: 132,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Viewers • ${onlineRoomUsers.length}', style: const TextStyle(color: Color(0xFFFFE58A), fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 7),
+                          Expanded(child: SingleChildScrollView(child: Wrap(spacing: 5, runSpacing: 5, children: onlineRoomUsers.map((id) => Chip(
+                            visualDensity: VisualDensity.compact,
+                            avatar: const Icon(Icons.person, size: 16),
+                            label: Text(id == currentUserId ? 'You' : 'User ${id.length > 6 ? id.substring(0, 6) : id}', style: const TextStyle(fontSize: 11)),
+                          )).toList()))),
+                        ])),
+                        Container(width: 1, margin: const EdgeInsets.symmetric(horizontal: 10), color: const Color(0x66FFE58A)),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Text('Room Admin', style: TextStyle(color: Color(0xFFFFE58A), fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 7),
+                          if (currentUserId == widget.hostId || isRoomAdmin)
+                            OutlinedButton.icon(
+                              onPressed: loadingRoomAdmins ? null : _showRoomAdminManager,
+                              icon: const Icon(Icons.admin_panel_settings, size: 17),
+                              label: const Text('Manage Admins', style: TextStyle(fontSize: 11)),
+                              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFFFFD86A))),
+                            )
+                          else
+                            const Text('Host managed', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                        ])),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 3,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: GestureDetector(
+                onTap: () => setState(() => roomPeoplePanelOpen = !roomPeoplePanelOpen),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xEE064B36),
+                    border: Border.all(color: const Color(0xFFFFD86A), width: 1),
+                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
+                  ),
+                  child: Icon(roomPeoplePanelOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, color: const Color(0xFFFFE58A), size: 22),
+                ),
+              ),
+            ),
+          ),
+          AnimatedPositioned(
             duration: const Duration(milliseconds: 320),
             curve: Curves.easeOutCubic,
             left: 0,
@@ -2198,31 +2267,7 @@ class _RoomPageState extends State<RoomPage> {
           ),
         ),
         const SizedBox(height: 22),
-        Row(children: [
-          const Expanded(child: Text('Room Viewers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white))),
-          Text('${onlineRoomUsers.length} online', style: const TextStyle(color: Colors.white70)),
-        ]),
         const SizedBox(height: 8),
-        if (onlineRoomUsers.isEmpty)
-          const Text('No other viewers yet.', style: TextStyle(color: Colors.white70))
-        else
-          Wrap(spacing: 8, runSpacing: 8, children: onlineRoomUsers.map((id) => Chip(
-            avatar: const Icon(Icons.person, size: 18),
-            label: Text(id == currentUserId ? 'You' : 'User ${id.length > 6 ? id.substring(0, 6) : id}'),
-          )).toList()),
-        const SizedBox(height: 16),
-
-        const SizedBox(height: 8),
-        const Text('Tap an empty seat to sit down. Tap another empty seat to move; your previous seat will be released.',
-          style: TextStyle(color: Colors.black54)),
-        if (currentUserId == widget.hostId) ...[
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: loadingRoomAdmins ? null : _showRoomAdminManager,
-            icon: const Icon(Icons.admin_panel_settings),
-            label: Text(loadingRoomAdmins ? 'Loading Room Admins...' : 'Manage Room Admins'),
-          ),
-        ],
         if (showChatMessages && messages.isNotEmpty) ...[
           const SizedBox(height: 12),
           ...messages.reversed.take(3).toList().reversed.map((item) {
