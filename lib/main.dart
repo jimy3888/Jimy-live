@@ -380,6 +380,8 @@ class _RoomPageState extends State<RoomPage> {
   int comboCount = 0;
   bool comboRequestInFlight = false;
   RealtimeChannel? giftChannel;
+  RealtimeChannel? cpGiftChannel;
+  final Set<String> handledCpGiftRequests = {};
   RealtimeChannel? emojiChannel;
   RealtimeChannel? privateMessageChannel;
   RealtimeChannel? micChannel;
@@ -523,6 +525,20 @@ class _RoomPageState extends State<RoomPage> {
           callback: _handleRoomGiftEvent,
         )
         .subscribe();
+    cpGiftChannel = Supabase.instance.client
+        .channel('room-cp-gift-requests-${widget.roomId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'cp_gift_requests',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'room_id',
+            value: widget.roomId,
+          ),
+          callback: _handleCpGiftRequestEvent,
+        )
+        .subscribe();
     presenceChannel = Supabase.instance.client
         .channel('room-presence-${widget.roomId}')
         .onPostgresChanges(
@@ -576,6 +592,9 @@ class _RoomPageState extends State<RoomPage> {
     }
     if (giftChannel != null) {
       Supabase.instance.client.removeChannel(giftChannel!);
+    }
+    if (cpGiftChannel != null) {
+      Supabase.instance.client.removeChannel(cpGiftChannel!);
     }
     chatController.dispose();
     if (seatChannel != null) {
@@ -1629,14 +1648,18 @@ class _RoomPageState extends State<RoomPage> {
     final giftRow = Map<String, dynamic>.from(payload.newRecord);
     final giftId = giftRow['gift_id']?.toString();
     var emoji = '🎁';
+    var giftName = 'Gift';
+    var giftGroup = '';
     if (giftId != null) {
       try {
         final catalogGift = await Supabase.instance.client
             .from('gift_catalog')
-            .select('emoji')
+            .select('emoji, name, gift_group')
             .eq('id', giftId)
             .maybeSingle();
         emoji = (catalogGift?['emoji'] ?? emoji).toString();
+        giftName = (catalogGift?['name'] ?? giftName).toString();
+        giftGroup = (catalogGift?['gift_group'] ?? '').toString();
       } catch (_) {}
     }
     if (!mounted) return;
@@ -1644,16 +1667,95 @@ class _RoomPageState extends State<RoomPage> {
     await _loadRoomGiftCoins();
     roomGiftAnimationTimer?.cancel();
     setState(() {
-      latestRoomGift = {
-        ...giftRow,
-        'emoji': emoji,
-      };
+      latestRoomGift = {...giftRow, 'emoji': emoji, 'gift_name': giftName, 'gift_group': giftGroup};
       showRoomGiftAnimation = true;
     });
-    roomGiftAnimationTimer = Timer(const Duration(milliseconds: 2400), () {
-      if (!mounted) return;
-      setState(() => showRoomGiftAnimation = false);
-    });
+    roomGiftAnimationTimer = Timer(
+      Duration(milliseconds: giftGroup.toUpperCase() == 'CP' ? 5000 : 2400),
+      () {
+        if (!mounted) return;
+        setState(() => showRoomGiftAnimation = false);
+      },
+    );
+  }
+
+  Future<void> _handleCpGiftRequestEvent(PostgresChangePayload payload) async {
+    final request = Map<String, dynamic>.from(payload.newRecord);
+    final myId = Supabase.instance.client.auth.currentUser?.id;
+    final requestId = request['id']?.toString();
+    if (!mounted || myId == null || requestId == null ||
+        request['receiver_id']?.toString() != myId ||
+        request['status']?.toString() != 'pending' ||
+        !handledCpGiftRequests.add(requestId)) return;
+
+    final expiresAt = DateTime.tryParse(request['expires_at']?.toString() ?? '');
+    final remaining = expiresAt == null ? '24 hours' : _cpRemainingTime(expiresAt);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('❤️ CP Gift Request'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text((request['gift_name'] ?? 'CP Gift').toString(),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text('You have $remaining to Accept or Reject this request.'),
+            const SizedBox(height: 8),
+            const Text('Diamonds have already been credited. Your response will not change the wallet balance.',
+              style: TextStyle(fontSize: 12, color: Colors.black54)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              try {
+                await Supabase.instance.client.rpc('jimy_cp_respond_gift', params: {
+                  'p_request_id': requestId, 'p_accept': false,
+                });
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('CP gift rejected. Diamonds remain in your wallet.')),
+                );
+              } catch (error) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Response failed: $error')),
+                );
+              }
+            },
+            child: const Text('Reject'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                await Supabase.instance.client.rpc('jimy_cp_respond_gift', params: {
+                  'p_request_id': requestId, 'p_accept': true,
+                });
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('CP gift accepted! ❤️')),
+                );
+              } catch (error) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Response failed: $error')),
+                );
+              }
+            },
+            child: const Text('Accept'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _cpRemainingTime(DateTime expiresAt) {
+    final duration = expiresAt.difference(DateTime.now());
+    if (duration.isNegative) return '0 minutes';
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    return hours > 0 ? '$hours hours $minutes minutes' : '$minutes minutes';
   }
 
   void _handleSeatEmojiEvent(PostgresChangePayload payload) {
@@ -1976,6 +2078,34 @@ class _RoomPageState extends State<RoomPage> {
         ],
           ]),
           if (showRoomGiftAnimation && latestRoomGift != null)
+            if (latestRoomGift!['gift_group']?.toString().toUpperCase() == 'CP')
+              Positioned.fill(
+                child: Container(
+                  color: const Color(0xE6000000),
+                  child: Center(
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey('cp-${latestRoomGift!['id']}'),
+                      tween: Tween(begin: 0.2, end: 1),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.elasticOut,
+                      builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('❤️  JIMY LIVE CP  ❤️', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 22),
+                          Text((latestRoomGift!['emoji'] ?? '💗').toString(), style: const TextStyle(fontSize: 112)),
+                          const SizedBox(height: 16),
+                          Text((latestRoomGift!['gift_name'] ?? 'CP Gift').toString(), style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 8),
+                          const Text('A special CP gift was sent!', style: TextStyle(color: Colors.white70, fontSize: 15)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (latestRoomGift!['gift_group']?.toString().toUpperCase() != 'CP')
             Positioned(
               top: 18,
               left: 12,
