@@ -2559,7 +2559,13 @@ class _AgencyPageState extends State<AgencyPage> {
   Future<void> _loadAgency() async {
     setState(() { loading = true; error = null; });
     try {
-      final rows = await Supabase.instance.client.rpc(canCreate ? 'jimy_my_created_agencies' : 'jimy_my_agency');
+      final rows = await Supabase.instance.client.rpc(
+        widget.actorRole == 'super_admin'
+            ? 'jimy_super_admin_all_agencies'
+            : canCreate
+                ? 'jimy_my_created_agencies'
+                : 'jimy_my_agency',
+      );
       final loaded = List<Map<String, dynamic>>.from(rows);
       List<Map<String, dynamic>> hostRows = [];
       if (isOwner && loaded.isNotEmpty) {
@@ -2596,6 +2602,43 @@ class _AgencyPageState extends State<AgencyPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Agency create nahi hui: $e')));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> _removeAgency(Map<String, dynamic> agency) async {
+    final agencyId = (agency['agency_id'] ?? '').toString();
+    final agencyName = (agency['agency_name'] ?? 'Agency').toString();
+    if (agencyId.isEmpty || widget.actorRole != 'super_admin') return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove agency?'),
+        content: Text('Kya aap "$agencyName" agency remove karna chahte hain? Agency ke Hosts ki membership hat jayegi aur Agency Owner normal Host ban jayega.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => saving = true);
+    try {
+      await Supabase.instance.client.rpc(
+        'jimy_super_admin_remove_agency',
+        params: {'p_agency_id': agencyId},
+      );
+      await _loadAgency();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Agency successfully removed.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Agency remove nahi hui: $e')),
+      );
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -2641,12 +2684,19 @@ class _AgencyPageState extends State<AgencyPage> {
           const SizedBox(height: 8),
           FilledButton.icon(onPressed: saving ? null : _createAgency, icon: const Icon(Icons.add_business), label: Text(saving ? 'Creating...' : 'Create agency and assign owner')),
           const SizedBox(height: 16),
-          const Text('Your created agencies', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          if (!loading && agencies.isEmpty) const Text('Abhi aapki koi agency nahi hai.'),
+          Text(widget.actorRole == 'super_admin' ? 'All agencies – Remove any agency' : 'Your created agencies', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          if (!loading && agencies.isEmpty) const Text('Abhi koi agency nahi hai.'),
           ...agencies.map((a) => Card(child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.business)),
             title: Text('${a['agency_name'] ?? 'Agency'}'),
             subtitle: Text('Agency Owner JIMY ID: ${a['agency_owner_id'] ?? '-'}'),
+            trailing: widget.actorRole == 'super_admin'
+                ? IconButton(
+                    tooltip: 'Remove agency',
+                    onPressed: saving ? null : () => _removeAgency(a),
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  )
+                : null,
           ))),
         ],
         if (isOwner) ...[
