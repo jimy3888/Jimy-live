@@ -45,6 +45,7 @@ class _MainScreenState extends State<MainScreen> {
   bool walletLoading = true;
   String displayName = 'JIMY LIVE Member';
   String? userRole;
+  int? publicId;
   bool roleLoading = true;
   int roomCapacity = 20;
 
@@ -53,6 +54,7 @@ class _MainScreenState extends State<MainScreen> {
     super.initState();
     _loadWallet();
     _loadRole();
+    _loadPublicId();
   }
 
   Future<void> _loadWallet() async {
@@ -76,6 +78,16 @@ class _MainScreenState extends State<MainScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Wallet could not be loaded. Check your connection and wallet access.')),
       );
+    }
+  }
+
+  Future<void> _loadPublicId() async {
+    try {
+      final value = await Supabase.instance.client.rpc('jimy_my_public_id');
+      if (!mounted) return;
+      setState(() => publicId = (value as num?)?.toInt());
+    } catch (_) {
+      // Public ID is available after its database migration is applied.
     }
   }
 
@@ -126,7 +138,7 @@ class _MainScreenState extends State<MainScreen> {
       GiftsPage(coins: coins, onGift: spendGift),
       const CpPage(),
       WalletPage(coins: coins, diamonds: diamonds, loading: walletLoading, onRefresh: _loadWallet, onGift: spendGift),
-      ProfilePage(name: displayName, gifts: totalGiftCoins, role: userRole, roleLoading: roleLoading, onEdit: _editProfile, onLogout: () async { await Supabase.instance.client.auth.signOut(); }, onCp: () { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CpPage())); }, onHost: () {
+      ProfilePage(name: displayName, publicId: publicId, gifts: totalGiftCoins, role: userRole, roleLoading: roleLoading, onEdit: _editProfile, onLogout: () async { await Supabase.instance.client.auth.signOut(); }, onCp: () { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CpPage())); }, onHost: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HostPage()));
       }, onAdmin: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => AdminPage(actorRole: userRole ?? 'user')));
@@ -2300,8 +2312,9 @@ class _GiftTile extends StatelessWidget {
 }
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key, required this.name, required this.gifts, required this.role, required this.roleLoading, required this.onEdit, required this.onLogout, required this.onCp, required this.onHost, required this.onAdmin, required this.onAgency, required this.onRoles});
+  const ProfilePage({super.key, required this.name, required this.publicId, required this.gifts, required this.role, required this.roleLoading, required this.onEdit, required this.onLogout, required this.onCp, required this.onHost, required this.onAdmin, required this.onAgency, required this.onRoles});
   final String name;
+  final int? publicId;
   final int gifts;
   final String? role;
   final bool roleLoading;
@@ -2318,6 +2331,7 @@ class ProfilePage extends StatelessWidget {
     const Center(child: CircleAvatar(radius: 42, child: Icon(Icons.person, size: 42))),
     const SizedBox(height: 12),
     Center(child: Text(name, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+    if (publicId != null) Center(child: SelectableText('JIMY ID: $publicId', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF873E9B)))), 
     Center(child: Text('$gifts demo gift coins sent', style: const TextStyle(color: Colors.black54))),
     const SizedBox(height: 18),
     Card(child: ListTile(leading: const Icon(Icons.edit), title: const Text('Edit display name'), trailing: const Icon(Icons.chevron_right), onTap: onEdit)),
@@ -2368,13 +2382,17 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
   Future<void> _appoint() async {
     final id = userIdController.text.trim();
     if (id.isEmpty || selectedRole == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter the registered user UUID and select a role.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter the 6-digit JIMY ID and select a role.')));
       return;
     }
     setState(() => saving = true);
     try {
-      await Supabase.instance.client.rpc('jimy_assign_role', params: {
-        'p_user_id': id,
+      final publicId = int.tryParse(id);
+      if (publicId == null || id.length != 6) {
+        throw Exception('JIMY ID must be exactly 6 digits.');
+      }
+      await Supabase.instance.client.rpc('jimy_assign_role_by_public_id', params: {
+        'p_public_id': publicId,
         'p_role': selectedRole,
       });
       if (!mounted) return;
@@ -2395,11 +2413,13 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
     body: ListView(padding: const EdgeInsets.all(18), children: [
       const Text('Appoint team member', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
-      const Text('Only registered JIMY LIVE accounts can be appointed here. Enter the account UUID from its profile/auth record. Phone/email invitations will be added separately.'),
+      const Text('Only registered JIMY LIVE accounts can be appointed here. Enter the user’s 6-digit JIMY ID.'),
       const SizedBox(height: 16),
       TextField(
         controller: userIdController,
-        decoration: const InputDecoration(labelText: 'Registered user UUID', hintText: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', border: OutlineInputBorder()),
+        keyboardType: TextInputType.number,
+        maxLength: 6,
+        decoration: const InputDecoration(labelText: '6-digit JIMY ID', hintText: '200000', border: OutlineInputBorder()),
       ),
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
@@ -2535,12 +2555,7 @@ class _AdminPageState extends State<AdminPage> {
   Future<void> _loadWallets() async {
     setState(() { loading = true; loadError = null; });
     try {
-      final rows = widget.actorRole == 'main_admin'
-          ? await Supabase.instance.client
-              .from('wallets')
-              .select('user_id, coins, diamonds')
-              .order('coins', ascending: false)
-          : await Supabase.instance.client.rpc('jimy_manager_wallets');
+      final rows = await Supabase.instance.client.rpc('jimy_visible_wallets');
       if (!mounted) return;
       setState(() {
         wallets = List<Map<String, dynamic>>.from(rows);
@@ -2585,7 +2600,7 @@ class _AdminPageState extends State<AdminPage> {
         if (!loading && loadError == null && wallets.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('No wallet records found.'))),
         ...wallets.map((wallet) => Card(child: ListTile(
           leading: const CircleAvatar(child: Icon(Icons.account_balance_wallet)),
-          title: SelectableText(wallet['user_id']?.toString() ?? 'Unknown user'),
+          title: SelectableText('JIMY ID: ${wallet['public_id'] ?? 'Unknown'}'),
           subtitle: Text('Coins: ${wallet['coins'] ?? 0}   ·   Diamonds: ${wallet['diamonds'] ?? 0}'),
         ))),
       ] else ...[
