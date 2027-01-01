@@ -2379,7 +2379,7 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.actorRole == 'main_admin') _loadRoleMembers();
+    if (['main_admin', 'manager', 'super_admin'].contains(widget.actorRole)) _loadRoleMembers();
   }
 
   @override
@@ -2391,7 +2391,7 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
   Future<void> _loadRoleMembers() async {
     setState(() => loadingMembers = true);
     try {
-      final rows = await Supabase.instance.client.rpc('jimy_main_admin_role_members');
+      final rows = await Supabase.instance.client.rpc('jimy_role_removal_members');
       if (!mounted) return;
       setState(() {
         roleMembers = List<Map<String, dynamic>>.from(rows);
@@ -2453,7 +2453,7 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Role assigned: $selectedRole')));
       userIdController.clear();
       setState(() => selectedRole = null);
-      if (widget.actorRole == 'main_admin') await _loadRoleMembers();
+      if (['main_admin', 'manager', 'super_admin'].contains(widget.actorRole)) await _loadRoleMembers();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Role assignment failed: $error')));
@@ -2489,10 +2489,10 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
         icon: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.person_add),
         label: Text(saving ? 'Saving...' : 'Appoint role'),
       ),
-      if (widget.actorRole == 'main_admin') ...[
+      if (['main_admin', 'manager', 'super_admin'].contains(widget.actorRole)) ...[
         const SizedBox(height: 24),
-        const Text('Remove Manager / Super Admin / Admin', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-        const Text('Role remove karne par user normal Host ban jayega. Account aur wallet safe rahenge.'),
+        Text(widget.actorRole == 'main_admin' ? 'Remove Manager / Super Admin / Admin' : widget.actorRole == 'manager' ? 'Remove appointed Super Admin / Admin / Coin Seller' : 'Remove appointed Admin / Agency Owner', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const Text('Sirf aap ke appointed members list mein aayenge. Remove karne par user normal Host ban jayega; account aur wallet safe rahenge.'),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: loadingMembers ? null : _loadRoleMembers,
@@ -2501,7 +2501,7 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
         ),
         if (loadingMembers) const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
         if (!loadingMembers && roleMembers.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('Koi Manager, Super Admin ya Admin appointed nahi hai.'))),
+          const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('Koi removable team member nahi mila.'))),
         ...roleMembers.map((member) {
           final id = (member['public_id'] as num).toInt();
           final role = (member['role'] ?? '').toString();
