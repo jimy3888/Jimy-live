@@ -28,72 +28,51 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _phone = TextEditingController();
-  final _otp = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
   bool _isSignUp = true;
-  String _countryCode = '+971';
-  bool _otpSent = false;
   bool _busy = false;
+  bool _hidePassword = true;
 
   @override
   void dispose() {
     _name.dispose();
-    _phone.dispose();
-    _otp.dispose();
+    _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  String get _phoneNumber => '$_countryCode${_phone.text.trim().replaceAll(RegExp(r'[^0-9]'), '').replaceFirst(RegExp(r'^0+'), '')}';
-
-  Future<void> _sendOtp() async {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
+    final auth = Supabase.instance.client.auth;
     try {
-      await Supabase.instance.client.auth.signInWithOtp(
-        phone: _phoneNumber,
-        shouldCreateUser: _isSignUp,
-        data: _isSignUp ? {'display_name': _name.text.trim()} : null,
-      );
-      if (!mounted) return;
-      setState(() => _otpSent = true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('SMS OTP sent. Apna phone verify karein.')),
-      );
+      if (_isSignUp) {
+        final response = await auth.signUp(
+          email: _email.text.trim(),
+          password: _password.text,
+          data: {'display_name': _name.text.trim()},
+        );
+        if (!mounted) return;
+        if (response.session == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Account ban gaya. Email par verification link check karein, phir login karein.')),
+          );
+          setState(() => _isSignUp = false);
+        }
+      } else {
+        await auth.signInWithPassword(
+          email: _email.text.trim(),
+          password: _password.text,
+        );
+      }
     } on AuthException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('OTP send nahi hua: $error')));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _verifyOtp() async {
-    final token = _otp.text.trim();
-    if (token.length < 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('SMS mein aaya hua OTP enter karein.')),
-      );
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      await Supabase.instance.client.auth.verifyOTP(
-        phone: _phoneNumber,
-        token: token,
-        type: OtpType.sms,
-      );
-    } on AuthException catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Phone verify nahi hua: $error')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Authentication failed: $error')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -119,99 +98,70 @@ class _AuthScreenState extends State<AuthScreen> {
                     style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
                   Text(
-                    _otpSent ? 'Verify your mobile number' : (_isSignUp ? 'Create your account' : 'Welcome back'),
+                    _isSignUp ? 'Create your account' : 'Welcome back',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 18),
                   ),
                   const SizedBox(height: 28),
-                  if (_isSignUp && !_otpSent) ...[
+                  if (_isSignUp) ...[
                     TextFormField(
                       controller: _name,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(labelText: 'Display name', border: OutlineInputBorder()),
-                      validator: (value) => value == null || value.trim().isEmpty ? 'Enter your name' : null,
+                      validator: (value) => _isSignUp && (value == null || value.trim().isEmpty)
+                        ? 'Enter your name' : null,
                     ),
                     const SizedBox(height: 14),
                   ],
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 142,
-                        child: DropdownButtonFormField<String>(
-                          value: _countryCode,
-                          decoration: const InputDecoration(
-                            labelText: 'Country',
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 16),
-                          ),
-                          items: const [
-                            DropdownMenuItem(value: '+971', child: Text('UAE (+971)')),
-                            DropdownMenuItem(value: '+92', child: Text('Pakistan (+92)')),
-                            DropdownMenuItem(value: '+91', child: Text('India (+91)')),
-                            DropdownMenuItem(value: '+966', child: Text('Saudi (+966)')),
-                          ],
-                          onChanged: _otpSent ? null : (value) {
-                            if (value != null) setState(() => _countryCode = value);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _phone,
-                          enabled: !_otpSent,
-                          keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(
-                            labelText: 'Mobile number',
-                            hintText: '5XXXXXXXX',
-                            helperText: 'Country code auto add hoga',
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: (value) {
-                            final digits = (value ?? '').replaceAll(RegExp(r'[^0-9]'), '').replaceFirst(RegExp(r'^0+'), '');
-                            if (digits.length < 7 || digits.length > 12) {
-                              return 'Valid mobile number enter karein';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
+                  TextFormField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Email address',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.email_outlined),
+                    ),
+                    validator: (value) {
+                      final email = (value ?? '').trim();
+                      if (!RegExp(r'^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$').hasMatch(email)) {
+                        return 'Valid email address enter karein';
+                      }
+                      return null;
+                    },
                   ),
-                  if (_otpSent) ...[
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _otp,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      decoration: const InputDecoration(
-                        labelText: 'SMS OTP',
-                        hintText: 'Enter verification code',
-                        border: OutlineInputBorder(),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _password,
+                    obscureText: _hidePassword,
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                        icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
                       ),
                     ),
-                  ],
+                    validator: (value) => (value ?? '').length < 6
+                      ? 'Password kam az kam 6 characters ka ho' : null,
+                  ),
                   const SizedBox(height: 20),
                   FilledButton(
-                    onPressed: _busy ? null : (_otpSent ? _verifyOtp : _sendOtp),
+                    onPressed: _busy ? null : _submit,
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: _busy
                         ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(_otpSent ? 'Verify and continue' : (_isSignUp ? 'Create account with mobile' : 'Send login OTP')),
+                        : Text(_isSignUp ? 'Create account' : 'Log in'),
                     ),
                   ),
-                  if (_otpSent)
-                    TextButton(
-                      onPressed: _busy ? null : () => setState(() { _otpSent = false; _otp.clear(); }),
-                      child: const Text('Change mobile number'),
-                    )
-                  else
-                    TextButton(
-                      onPressed: _busy ? null : () => setState(() => _isSignUp = !_isSignUp),
-                      child: Text(_isSignUp ? 'Already have an account? Log in' : 'New here? Create an account'),
-                    ),
+                  TextButton(
+                    onPressed: _busy ? null : () => setState(() => _isSignUp = !_isSignUp),
+                    child: Text(_isSignUp
+                      ? 'Already have an account? Log in'
+                      : 'New here? Create an account'),
+                  ),
                 ],
               ),
             ),
