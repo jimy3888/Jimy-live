@@ -1558,24 +1558,42 @@ class _RoomPageState extends State<RoomPage> {
     final gift = Map<String, dynamic>.from(activeComboGift!);
     final receiverId = activeComboReceiver!;
     try {
-      final result = await Supabase.instance.client.rpc('jimy_send_gift', params: {
-        'p_room_id': widget.roomId,
-        'p_receiver_id': receiverId,
-        'p_gift_id': gift['id'].toString(),
-      });
-      if (!mounted) return;
-      final row = (result as List).first as Map;
-      setState(() => comboCount++);
-      final spent = (row['coins_spent'] as num).toInt();
-      final hostEarned = (row['host_diamonds_earned'] as num).toInt();
-      final adminEarned = (row['main_admin_diamonds_earned'] as num).toInt();
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          duration: const Duration(milliseconds: 900),
-          content: Text('${gift['emoji'] ?? '🎁'} ${gift['name']} sent · x$comboCount · $spent coins · Host +$hostEarned diamonds${adminEarned > 0 ? ' · Admin +$adminEarned' : ''}'),
-        ),
-      );
+      final isCpGift = (gift['gift_group'] ?? '').toString().toUpperCase() == 'CP';
+      if (isCpGift) {
+        await Supabase.instance.client.rpc('jimy_cp_request_gift', params: {
+          'p_room_id': widget.roomId,
+          'p_receiver_id': receiverId,
+          'p_gift_id': gift['id'].toString(),
+        });
+        if (!mounted) return;
+        setState(() => comboCount++);
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 3),
+            content: Text('${gift['emoji'] ?? '💗'} ${gift['name']} CP gift sent! Coins deducted now. Receiver has 24 hours to respond.'),
+          ),
+        );
+      } else {
+        final result = await Supabase.instance.client.rpc('jimy_send_gift', params: {
+          'p_room_id': widget.roomId,
+          'p_receiver_id': receiverId,
+          'p_gift_id': gift['id'].toString(),
+        });
+        if (!mounted) return;
+        final row = (result as List).first as Map;
+        setState(() => comboCount++);
+        final spent = (row['coins_spent'] as num).toInt();
+        final hostEarned = (row['host_diamonds_earned'] as num).toInt();
+        final adminEarned = (row['main_admin_diamonds_earned'] as num).toInt();
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(milliseconds: 900),
+            content: Text('${gift['emoji'] ?? '🎁'} ${gift['name']} sent · x$comboCount · $spent coins · Host +$hostEarned diamonds${adminEarned > 0 ? ' · Admin +$adminEarned' : ''}'),
+          ),
+        );
+      }
     } catch (error) {
       comboSendTimer?.cancel();
       comboSendTimer = null;
