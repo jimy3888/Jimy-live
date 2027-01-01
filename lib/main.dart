@@ -2105,7 +2105,7 @@ class _RoomPageState extends State<RoomPage> {
                   ),
                 ),
               ),
-            if (latestRoomGift!['gift_group']?.toString().toUpperCase() != 'CP')
+          if (showRoomGiftAnimation && latestRoomGift != null && latestRoomGift!['gift_group']?.toString().toUpperCase() != 'CP')
             Positioned(
               top: 18,
               left: 12,
