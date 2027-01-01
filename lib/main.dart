@@ -143,7 +143,7 @@ class _MainScreenState extends State<MainScreen> {
       }, onAdmin: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => AdminPage(actorRole: userRole ?? 'user')));
       }, onAgency: () {
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgencyPage()));
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => AgencyPage(actorRole: userRole ?? 'user')));
       }, onRoles: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoleManagementPage(actorRole: userRole ?? 'user')));
       }),
@@ -2340,8 +2340,9 @@ class ProfilePage extends StatelessWidget {
     if (!roleLoading && role == 'host') Card(child: ListTile(leading: const Icon(Icons.mic), title: const Text('Host dashboard'), subtitle: const Text('Manage your host room'), trailing: const Icon(Icons.chevron_right), onTap: onHost)),
     if (!roleLoading && ['main_admin', 'manager', 'coin_merchant', 'super_admin', 'admin'].contains(role))
       Card(child: ListTile(leading: const Icon(Icons.manage_accounts), title: const Text('Role management'), subtitle: const Text('Appoint team members'), trailing: const Icon(Icons.chevron_right), onTap: onRoles)),
+    if (!roleLoading && role == 'agency_owner') const MyAgencyProfileCard(),
     if (!roleLoading && ['super_admin', 'admin', 'agency_owner'].contains(role))
-      Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Manage agencies and hosts'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
+      Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Manage your agency'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
     if (!roleLoading && ['main_admin', 'manager', 'coin_merchant', 'super_admin', 'admin'].contains(role))
       Card(child: ListTile(leading: const Icon(Icons.admin_panel_settings), title: const Text('Admin dashboard'), subtitle: const Text('Platform administration'), trailing: const Icon(Icons.chevron_right), onTap: onAdmin)),
     Card(child: ListTile(leading: const Icon(Icons.logout), title: const Text('Log out'), subtitle: const Text('Sign out to register or use another account'), onTap: onLogout)),
@@ -2442,7 +2443,8 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
 
 
 class AgencyPage extends StatefulWidget {
-  const AgencyPage({super.key});
+  const AgencyPage({super.key, required this.actorRole});
+  final String actorRole;
   @override
   State<AgencyPage> createState() => _AgencyPageState();
 }
@@ -2451,10 +2453,20 @@ class _AgencyPageState extends State<AgencyPage> {
   final agencyController = TextEditingController();
   final ownerController = TextEditingController();
   final hostController = TextEditingController();
-  String? agencyName;
-  String? agencyOwner;
-  String? inviteCode;
-  final List<String> hosts = [];
+  List<Map<String, dynamic>> agencies = [];
+  List<Map<String, dynamic>> hosts = [];
+  bool loading = true;
+  bool saving = false;
+  String? error;
+
+  bool get canCreate => widget.actorRole == 'super_admin' || widget.actorRole == 'admin';
+  bool get isOwner => widget.actorRole == 'agency_owner';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAgency();
+  }
 
   @override
   void dispose() {
@@ -2464,72 +2476,169 @@ class _AgencyPageState extends State<AgencyPage> {
     super.dispose();
   }
 
-  String _newCode() => 'JIMY-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+  Future<void> _loadAgency() async {
+    setState(() { loading = true; error = null; });
+    try {
+      final rows = await Supabase.instance.client.rpc('jimy_my_agency');
+      final loaded = List<Map<String, dynamic>>.from(rows);
+      List<Map<String, dynamic>> hostRows = [];
+      if (isOwner && loaded.isNotEmpty) {
+        final result = await Supabase.instance.client.rpc('jimy_my_agency_hosts');
+        hostRows = List<Map<String, dynamic>>.from(result);
+      }
+      if (!mounted) return;
+      setState(() { agencies = loaded; hosts = hostRows; loading = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { error = e.toString(); loading = false; });
+    }
+  }
+
+  Future<void> _createAgency() async {
+    final name = agencyController.text.trim();
+    final ownerText = ownerController.text.trim();
+    final ownerId = int.tryParse(ownerText);
+    if (name.length < 2 || ownerId == null || ownerText.length != 6) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Agency name aur 6-digit Agency Owner JIMY ID enter karein.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await Supabase.instance.client.rpc('jimy_create_agency', params: {
+        'p_name': name,
+        'p_owner_public_id': ownerId,
+      });
+      agencyController.clear();
+      ownerController.clear();
+      await _loadAgency();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Agency successfully created!')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Agency create nahi hui: $e')));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> _addHost() async {
+    final idText = hostController.text.trim();
+    final id = int.tryParse(idText);
+    if (id == null || idText.length != 6) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Host ka 6-digit JIMY ID enter karein.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await Supabase.instance.client.rpc('jimy_agency_add_host', params: {'p_host_public_id': id});
+      hostController.clear();
+      await _loadAgency();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Host agency mein add ho gaya.')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Host add nahi hua: $e')));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Agency management')),
-    body: ListView(padding: const EdgeInsets.all(18), children: [
-      const Text('Super Admin / Admin', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      const Text('Only Super Admin or Admin creates an agency and assigns its owner.'),
-      const SizedBox(height: 12),
-      TextField(controller: agencyController, decoration: const InputDecoration(labelText: 'Agency name', border: OutlineInputBorder())),
-      const SizedBox(height: 8),
-      TextField(controller: ownerController, decoration: const InputDecoration(labelText: 'Assign agency owner (username / ID)', border: OutlineInputBorder())),
-      const SizedBox(height: 8),
-      FilledButton.icon(
-        onPressed: () {
-          final name = agencyController.text.trim();
-          final owner = ownerController.text.trim();
-          if (name.isEmpty || owner.isEmpty) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter agency name and owner first.')));
-            return;
-          }
-          setState(() { agencyName = name; agencyOwner = owner; inviteCode = _newCode(); hosts.clear(); });
-        },
-        icon: const Icon(Icons.admin_panel_settings),
-        label: const Text('Admin: Create agency and assign owner'),
-      ),
-      if (agencyName != null) ...[
-        const SizedBox(height: 12),
-        Card(child: ListTile(
-          leading: const Icon(Icons.business),
-          title: Text(agencyName!),
-          subtitle: Text('Owner: $agencyOwner\nHost invitation code: $inviteCode'),
-        )),
-        const Divider(height: 28),
-        const Text('Agency owner', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const Text('The assigned owner can send this invitation code to hosts.'),
-        SelectableText(inviteCode!, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-        FilledButton.icon(
-          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Preview only: share the invitation code shown above.'))),
-          icon: const Icon(Icons.share),
-          label: const Text('Share host invitation code'),
-        ),
-        const SizedBox(height: 12),
-        const Text('Agency hosts', style: TextStyle(fontWeight: FontWeight.bold)),
-        TextField(controller: hostController, decoration: const InputDecoration(labelText: 'Add host to demo list', border: OutlineInputBorder())),
-        const SizedBox(height: 6),
-        OutlinedButton(
-          onPressed: () {
-            final host = hostController.text.trim();
-            if (host.isEmpty) return;
-            setState(() { hosts.add(host); hostController.clear(); });
-          },
-          child: const Text('Add host (demo)'),
-        ),
-        if (hosts.isEmpty) const Text('No hosts added yet.'),
-        ...hosts.map((host) => Card(child: ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.mic)),
-          title: Text(host),
-          trailing: IconButton(icon: const Icon(Icons.person_remove), onPressed: () => setState(() => hosts.remove(host))),
-        ))),
-      ],
-      const SizedBox(height: 12),
-      const Text('This screen is a local preview. Production will restrict agency creation to Super Admin/Admin, save owner assignment and invitations in Supabase, and let the assigned owner invite hosts from other devices.',
-        style: TextStyle(color: Colors.black54)),
-    ]),
+    body: RefreshIndicator(
+      onRefresh: _loadAgency,
+      child: ListView(padding: const EdgeInsets.all(18), children: [
+        if (loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator())),
+        if (error != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text('Agency data load nahi hua: $error'))),
+        if (canCreate) ...[
+          Text(widget.actorRole == 'super_admin' ? 'Super Admin – Create your agency' : 'Admin – Create your agency', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const Text('Apni agency ka naam aur pehle se appointed Agency Owner ka JIMY ID dein.'),
+          const SizedBox(height: 12),
+          TextField(controller: agencyController, maxLength: 60, decoration: const InputDecoration(labelText: 'Agency name', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: ownerController, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'Agency Owner – 6-digit JIMY ID', hintText: '200001', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          FilledButton.icon(onPressed: saving ? null : _createAgency, icon: const Icon(Icons.add_business), label: Text(saving ? 'Creating...' : 'Create agency and assign owner')),
+          const SizedBox(height: 16),
+          const Text('Your created agencies', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          if (!loading && agencies.isEmpty) const Text('Abhi aapki koi agency nahi hai.'),
+          ...agencies.map((a) => Card(child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.business)),
+            title: Text('\$a['agency_name'] ?? 'Agency'}'),
+            subtitle: Text('Agency Owner JIMY ID: \$a['agency_owner_id'] ?? '-'}'),
+          ))),
+        ],
+        if (isOwner) ...[
+          const Text('My Agency', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+          if (!loading && agencies.isEmpty) const Card(child: ListTile(title: Text('Abhi aapko koi agency assign nahi hui.'))),
+          ...agencies.map((a) => Card(child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.business)),
+            title: Text('\$a['agency_name'] ?? 'My Agency'}'),
+            subtitle: Text('Agency ID: \$a['agency_id'] ?? '-'}'),
+          ))),
+          if (agencies.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('Add Host', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            TextField(controller: hostController, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'Host 6-digit JIMY ID', border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            FilledButton.icon(onPressed: saving ? null : _addHost, icon: const Icon(Icons.person_add), label: Text(saving ? 'Adding...' : 'Add Host')),
+            const SizedBox(height: 12),
+            const Text('My Agency Hosts', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            if (hosts.isEmpty) const Text('Abhi koi Host add nahi hua.'),
+            ...hosts.map((h) => Card(child: ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.mic)),
+              title: Text('JIMY ID: \$h['public_id']}'),
+              subtitle: const Text('Host'),
+            ))),
+          ],
+        ],
+      ]),
+    ),
   );
+}
+
+class MyAgencyProfileCard extends StatefulWidget {
+  const MyAgencyProfileCard({super.key});
+  @override
+  State<MyAgencyProfileCard> createState() => _MyAgencyProfileCardState();
+}
+
+class _MyAgencyProfileCardState extends State<MyAgencyProfileCard> {
+  bool loading = true;
+  Map<String, dynamic>? agency;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final rows = await Supabase.instance.client.rpc('jimy_my_agency');
+      if (!mounted) return;
+      setState(() {
+        final list = List<Map<String, dynamic>>.from(rows);
+        agency = list.isEmpty ? null : list.first;
+        loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Card(child: ListTile(leading: Icon(Icons.business), title: Text('Loading agency...')));
+    if (agency == null) return const Card(child: ListTile(leading: Icon(Icons.business), title: Text('No agency assigned yet')));
+    return Card(child: ListTile(
+      leading: const CircleAvatar(child: Icon(Icons.business)),
+      title: Text('\$agency!['agency_name'] ?? 'My Agency'}'),
+      subtitle: Text('Agency ID: \$agency!['agency_id'] ?? '-'}'),
+      trailing: const Icon(Icons.verified, color: Colors.green),
+    ));
+  }
 }
 
 class AdminPage extends StatefulWidget {
