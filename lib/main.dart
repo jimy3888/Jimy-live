@@ -132,6 +132,8 @@ class _MainScreenState extends State<MainScreen> {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminPage()));
       }, onAgency: () {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgencyPage()));
+      }, onRoles: () {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoleManagementPage(actorRole: userRole ?? 'user')));
       }),
     ];
     return Scaffold(
@@ -2298,7 +2300,7 @@ class _GiftTile extends StatelessWidget {
 }
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key, required this.name, required this.gifts, required this.role, required this.roleLoading, required this.onEdit, required this.onLogout, required this.onCp, required this.onHost, required this.onAdmin, required this.onAgency});
+  const ProfilePage({super.key, required this.name, required this.gifts, required this.role, required this.roleLoading, required this.onEdit, required this.onLogout, required this.onCp, required this.onHost, required this.onAdmin, required this.onAgency, required this.onRoles});
   final String name;
   final int gifts;
   final String? role;
@@ -2309,6 +2311,7 @@ class ProfilePage extends StatelessWidget {
   final VoidCallback onHost;
   final VoidCallback onAdmin;
   final VoidCallback onAgency;
+  final VoidCallback onRoles;
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
     const SizedBox(height: 18),
@@ -2321,13 +2324,100 @@ class ProfilePage extends StatelessWidget {
     Card(child: ListTile(leading: const Icon(Icons.favorite, color: Color(0xFFE879B9)), title: const Text('My CP'), subtitle: const Text('Partner, requests and CP levels'), trailing: const Icon(Icons.chevron_right), onTap: onCp)),
     if (roleLoading) const Card(child: ListTile(title: Text('Loading account role...'))),
     if (!roleLoading && role == 'host') Card(child: ListTile(leading: const Icon(Icons.mic), title: const Text('Host dashboard'), subtitle: const Text('Manage your host room'), trailing: const Icon(Icons.chevron_right), onTap: onHost)),
-    if (!roleLoading && ['main_admin', 'supervisor', 'admin'].contains(role)) ...[
+    if (!roleLoading && ['main_admin', 'manager', 'coin_merchant', 'super_admin', 'admin', 'agency_owner'].contains(role))
+      Card(child: ListTile(leading: const Icon(Icons.manage_accounts), title: const Text('Role management'), subtitle: const Text('Appoint team members'), trailing: const Icon(Icons.chevron_right), onTap: onRoles)),
+    if (!roleLoading && ['super_admin', 'admin', 'agency_owner'].contains(role))
       Card(child: ListTile(leading: const Icon(Icons.groups), title: const Text('Agency management'), subtitle: const Text('Manage agencies and hosts'), trailing: const Icon(Icons.chevron_right), onTap: onAgency)),
+    if (!roleLoading && ['main_admin', 'manager', 'coin_merchant', 'super_admin', 'admin'].contains(role))
       Card(child: ListTile(leading: const Icon(Icons.admin_panel_settings), title: const Text('Admin dashboard'), subtitle: const Text('Platform administration'), trailing: const Icon(Icons.chevron_right), onTap: onAdmin)),
-    ],
     Card(child: ListTile(leading: const Icon(Icons.logout), title: const Text('Log out'), subtitle: const Text('Sign out to register or use another account'), onTap: onLogout)),
     const Padding(padding: EdgeInsets.only(top: 12), child: Text('Profile is stored only during this app session. Sign-in and cloud profiles are not connected.', style: TextStyle(color: Colors.black54))),
   ]);
+}
+
+
+class RoleManagementPage extends StatefulWidget {
+  const RoleManagementPage({super.key, required this.actorRole});
+  final String actorRole;
+  @override
+  State<RoleManagementPage> createState() => _RoleManagementPageState();
+}
+
+class _RoleManagementPageState extends State<RoleManagementPage> {
+  final userIdController = TextEditingController();
+  String? selectedRole;
+  bool saving = false;
+
+  List<String> get allowedRoles {
+    switch (widget.actorRole) {
+      case 'main_admin': return ['manager', 'coin_merchant'];
+      case 'manager': return ['super_admin', 'admin', 'coin_seller'];
+      case 'super_admin': return ['admin', 'agency_owner'];
+      case 'admin': return ['agency_owner'];
+      case 'coin_merchant': return ['coin_seller'];
+      default: return [];
+    }
+  }
+
+  @override
+  void dispose() {
+    userIdController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _appoint() async {
+    final id = userIdController.text.trim();
+    if (id.isEmpty || selectedRole == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter the registered user UUID and select a role.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await Supabase.instance.client.rpc('jimy_assign_role', params: {
+        'p_user_id': id,
+        'p_role': selectedRole,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Role assigned: $selectedRole')));
+      userIdController.clear();
+      setState(() => selectedRole = null);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Role assignment failed: $error')));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Role management')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('Appoint team member', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      const Text('Only registered JIMY LIVE accounts can be appointed here. Enter the account UUID from its profile/auth record. Phone/email invitations will be added separately.'),
+      const SizedBox(height: 16),
+      TextField(
+        controller: userIdController,
+        decoration: const InputDecoration(labelText: 'Registered user UUID', hintText: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', border: OutlineInputBorder()),
+      ),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        value: selectedRole,
+        decoration: const InputDecoration(labelText: 'Assign role', border: OutlineInputBorder()),
+        items: allowedRoles.map((r) => DropdownMenuItem(value: r, child: Text(r.replaceAll('_', ' ').toUpperCase()))).toList(),
+        onChanged: saving ? null : (value) => setState(() => selectedRole = value),
+      ),
+      const SizedBox(height: 14),
+      FilledButton.icon(
+        onPressed: saving || allowedRoles.isEmpty ? null : _appoint,
+        icon: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.person_add),
+        label: Text(saving ? 'Saving...' : 'Appoint role'),
+      ),
+      const SizedBox(height: 14),
+      const Text('Appointment permissions are checked again securely by Supabase. A user cannot appoint roles outside their authority.', style: TextStyle(color: Colors.black54)),
+    ]),
+  );
 }
 
 
