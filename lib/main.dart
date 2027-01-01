@@ -2365,7 +2365,7 @@ class _RoleManagementPageState extends State<RoleManagementPage> {
 
   List<String> get allowedRoles {
     switch (widget.actorRole) {
-      case 'main_admin': return ['manager', 'coin_merchant'];
+      case 'main_admin': return ['manager', 'coin_merchant', 'agency_owner'];
       case 'manager': return ['super_admin', 'admin', 'coin_seller'];
       case 'super_admin': return ['admin', 'agency_owner'];
       case 'admin': return ['agency_owner'];
